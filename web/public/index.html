@@ -81,16 +81,17 @@ summary { cursor: pointer; color: var(--muted); font-size: 12px; }
     <button id="btnFreshRecip" title="generate address fresh">🎲</button>
   </div>
   <label>Jumlah (SOL — kelipatan 1)</label>
-  <input id="psAmount" type="number" min="1" max="8" value="1">
+  <input id="psAmount" type="number" min="0" step="0.01" value="1" style="min-width:110px"> <span class="hint" style="margin:0">SOL</span>
   <div class="row" style="margin-top:8px">
     <label style="margin:0"><input id="psJitter" type="checkbox" checked style="width:auto"> jeda acak antar-tx (privasi waktu lebih baik, sedikit lebih lambat)</label>
   </div>
+  <div id="psPreview" class="hint" style="margin-top:8px;border:1px solid #444;border-radius:8px;padding:8px"></div>
   <div id="anonSet" class="hint">anonymity set: memuat…</div>
   <div class="row" style="margin-top:10px">
     <button id="btnPrivateSend" class="primary" style="font-size:16px">🔒 Kirim Privat</button>
   </div>
-  <pre id="psResult">Isi wallet B + jumlah, lalu kirim. Riwayat lengkap muncul di sini.</pre>
-  <div class="hint">Jujur soal jejak: deposit-mu TERLIHAT berasal dari wallet-mu (itu publik). Yang diputus kriptografi adalah link deposit → penerima B: withdraw keluar via relayer dengan bukti ZK, tanpa membuka note mana yang dibelanjakan. Sisa kebocoran: pola waktu & ukuran anonymity set (K di atas) — K kecil = mudah ditebak. Privasi = unlinkability, bukan invisibility.</div>
+  <pre id="psResult">Isi wallet B + jumlah SOL. Satu klik: note dibuat, dideposit, dan withdraw dijadwalkan otomatis — fee relayer dipotong dari jumlah kirim. Preview di atas menunjukkan PERSIS yang diterima B sebelum kamu kirim.</pre>
+  <div class="hint">Jujur soal jejak: deposit-mu TERLIHAT berasal dari wallet-mu (itu publik). Yang diputus kriptografi adalah link deposit → penerima B: withdraw keluar via relayer dengan bukti ZK, tanpa membuka note mana yang dibelanjakan. Sisa kebocoran: pola waktu (diredam jeda acak, tapi rentang pendek tetap bisa dikorelasikan) & ukuran anonymity set (K di atas) — K kecil = mudah ditebak. Denominasi tetap 1 SOL per note: jumlah dibulatkan ke bawah ke kelipatan note, tanpa kembalian. Privasi = unlinkability, bukan invisibility.</div>
 </div>
 
 <details>
