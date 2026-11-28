@@ -1,0 +1,91 @@
+{
+ "n": 37,
+ "mean_live_set": 58.4,
+ "min_live_set": 44,
+ "mean_public_candidates": 76.4,
+ "chance_vs_live": 0.017,
+ "chance_vs_public": 0.013,
+ "attacks": {
+  "random": {
+   "hits": 1,
+   "top1": 0.027,
+   "ci95": [
+    0.005,
+    0.138
+   ]
+  },
+  "fifo": {
+   "hits": 0,
+   "top1": 0,
+   "ci95": [
+    0,
+    0.094
+   ]
+  },
+  "lifo": {
+   "hits": 0,
+   "top1": 0,
+   "ci95": [
+    0,
+    0.094
+   ]
+  },
+  "nearest-expected-delay": {
+   "hits": 0,
+   "top1": 0,
+   "ci95": [
+    0,
+    0.094
+   ]
+  },
+  "policy-aware-window": {
+   "hits": 0,
+   "top1": 0,
+   "ci95": [
+    0,
+    0.094
+   ]
+  }
+ },
+ "policy_window_mean_size": 40.4,
+ "policy_window_expected_top1": 0.021,
+ "amount_distinct_values": 1,
+ "amount_value": 9000000,
+ "relayer_id": {
+  "distinct_field_signatures": 1,
+  "accuracy": 0.405,
+  "majority_baseline": 0.405,
+  "relayer_counts": {
+   "REL1": 13,
+   "REL3": 9,
+   "REL2": 15
+  }
+ },
+ "human_visible": {
+  "fee_payers": "3 distinct relayer fee payers (public)",
+  "depositor_funders": "all 80 depositors funded by ONE wallet in this test (test-only funding cluster; real users fund separately)",
+  "deposits_public": true,
+  "withdraw_to_recipient_public": true,
+  "rpc_ip": "not on chain; visible to RPC provider"
+ },
+ "baseline_direct": {
+  "n": 30,
+  "linked": 30,
+  "top1": 1,
+  "ci95": [
+   0.886,
+   1
+  ]
+ },
+ "params": {
+  "profile": "uniform",
+  "relayers": 3,
+  "warmup_deposits": 30,
+  "total_deposits": 80,
+  "delay_steps_min": 30,
+  "delay_steps_max": 70,
+  "min_live_K": 24,
+  "note": "delay unit = one deposit step (~2-3s on devnet). SIMULATED TIME SCALE: real deployment would use hours."
+ },
+ "step_gap_s": 3
+}
