@@ -82,11 +82,15 @@ summary { cursor: pointer; color: var(--muted); font-size: 12px; }
   </div>
   <label>Jumlah (SOL — kelipatan 1)</label>
   <input id="psAmount" type="number" min="1" max="8" value="1">
-  <div class="row" style="margin-top:14px">
+  <div class="row" style="margin-top:8px">
+    <label style="margin:0"><input id="psJitter" type="checkbox" checked style="width:auto"> jeda acak antar-tx (privasi waktu lebih baik, sedikit lebih lambat)</label>
+  </div>
+  <div id="anonSet" class="hint">anonymity set: memuat…</div>
+  <div class="row" style="margin-top:10px">
     <button id="btnPrivateSend" class="primary" style="font-size:16px">🔒 Kirim Privat</button>
   </div>
   <pre id="psResult">Isi wallet B + jumlah, lalu kirim. Riwayat lengkap muncul di sini.</pre>
-  <div class="hint">Yang terlihat on-chain: deposit anonim ke pool + withdraw ke B via relayer. TIDAK ADA edge wallet-mu → B. Note = bukti kepemilikan (tersimpan server lokal).</div>
+  <div class="hint">Jujur soal jejak: deposit-mu TERLIHAT berasal dari wallet-mu (itu publik). Yang diputus kriptografi adalah link deposit → penerima B: withdraw keluar via relayer dengan bukti ZK, tanpa membuka note mana yang dibelanjakan. Sisa kebocoran: pola waktu & ukuran anonymity set (K di atas) — K kecil = mudah ditebak. Privasi = unlinkability, bukan invisibility.</div>
 </div>
 
 <details>
