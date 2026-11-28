@@ -67,6 +67,20 @@ if (cmd === 'init') {
   const cfg = prof === 'uniform' ? { cu: 300000, price: 1000, v0: false } : prof === 'hetero' ? HET[rIdx % 3] : { cu: 250000 + Math.floor(Math.random() * 150000), price: 0, v0: false, nopri: true };
   const ixs = [ComputeBudgetProgram.setComputeUnitLimit({ units: cfg.cu })]; if (!cfg.nopri) ixs.push(ComputeBudgetProgram.setComputeUnitPrice({ microLamports: cfg.price })); ixs.push(ix);
   let sig;
+  if (process.env.NEG) { // NEGATIVE TESTS: simulate only, never sends. NEG=valid|random_proof|alt_recipient|alt_fee|alt_root|alt_nullifier|reuse(use a spent note)
+    const mode = process.env.NEG; const rnd = (n) => randomBytes(n);
+    let r_ = root, nh_ = nh, rh_ = rh, fee_ = Buffer.from(feeBuf), pk_ = Buffer.from(packed), recip_ = RECIP;
+    if (mode === 'random_proof') pk_ = Buffer.concat([Buffer.from(new Uint32Array([proof.length]).buffer), rnd(proof.length), pw]);
+    if (mode === 'alt_recipient') recip_ = Keypair.generate().publicKey;
+    if (mode === 'alt_fee') fee_.writeBigUInt64LE(FEE + 1n);
+    if (mode === 'alt_root') r_ = rnd(32);
+    if (mode === 'alt_nullifier') nh_ = rnd(32);
+    const [np_] = PublicKey.findProgramAddressSync([Buffer.from('nullifier'), nh_], PROG);
+    const d_ = Buffer.concat([disc('withdraw'), r_, nh_, rh_, fee_, Buffer.from(new Uint32Array([pk_.length]).buffer), pk_]);
+    const ix_ = new TransactionInstruction({ programId: PROG, data: d_, keys: [{ pubkey: POOL, isSigner: false, isWritable: true }, { pubkey: np_, isSigner: false, isWritable: true }, { pubkey: recip_, isSigner: false, isWritable: true }, { pubkey: relayer.publicKey, isSigner: true, isWritable: true }, { pubkey: SystemProgram.programId, isSigner: false, isWritable: false }] });
+    const t_ = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 400000 }), ix_); t_.feePayer = relayer.publicKey; t_.recentBlockhash = (await conn.getLatestBlockhash()).blockhash; t_.sign(relayer);
+    const sim = await conn.simulateTransaction(t_); console.log('NEG', mode, sim.value.err ? 'REJECTED ' + JSON.stringify(sim.value.err) : 'ACCEPTED', '|', (sim.value.logs || []).filter(l => !l.includes('invoke') ).slice(-3).join(' // ').slice(0, 300)); process.exit(0);
+  }
   if (cfg.v0) { const { TransactionMessage, VersionedTransaction } = await import('@solana/web3.js'); const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash(); const m = new TransactionMessage({ payerKey: relayer.publicKey, recentBlockhash: blockhash, instructions: ixs }).compileToV0Message(); const vt = new VersionedTransaction(m); vt.sign([relayer]); sig = await conn.sendTransaction(vt); await conn.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, 'confirmed'); }
   else sig = await sendAndConfirmTransaction(conn, new Transaction().add(...ixs), [relayer], { commitment: 'confirmed' });
   console.log('withdraw leaf', LEAF, 'to', RECIP.toBase58(), 'relayer', relayer.publicKey.toBase58(), sig);
