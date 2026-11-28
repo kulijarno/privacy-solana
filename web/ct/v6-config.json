@@ -1,0 +1,1 @@
+{"profile":"uniform","relayers":3,"warmup_deposits":30,"total_deposits":80,"delay_steps_min":30,"delay_steps_max":70,"min_live_K":24,"note":"delay unit = one deposit step (~2-3s on devnet). SIMULATED TIME SCALE: real deployment would use hours."}
