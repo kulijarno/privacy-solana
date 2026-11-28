@@ -25,13 +25,13 @@ function rng(seed) { // xorshift deterministik agar hasil reprodusibel
 // di-withdraw dengan kebijakan: delay acak U[dMin,dMax], K gate menahan sampai
 // >= kMin note live, urutan eksekusi ACAK di antara yang eligible (non-FIFO),
 // fee seragam (amount identik → heuristik amount = 0 info, tidak di-sim).
-function simulate({ n, dMin, dMax, kMin, sharedFunders, batchSize, slotSec, seed }) {
+function simulate({ n, dMin, dMax, kMin, sharedFunders, batchSize, slotSec, seed, stealth }) {
   const R = rng(seed);
   const deps = [];
   let t = 0;
   for (let i = 0; i < n; i++) {
     t += Math.floor(R() * 300); // batch: deposit berdekatan (≤5 menit antar) agar overlap
-    deps.push({ id: i, tDeposit: t, funder: sharedFunders ? Math.floor(i / Math.max(1, Math.floor(n / sharedFunders))) : i, recip: Math.floor(R() * Math.max(1, Math.ceil(n / 3))) });
+    deps.push({ id: i, tDeposit: t, funder: sharedFunders ? Math.floor(i / Math.max(1, Math.floor(n / sharedFunders))) : i, recip: stealth ? i : Math.floor(R() * Math.max(1, Math.ceil(n / 3))) });
   }
   // Kebijakan pool: tentukan waktu & urutan withdraw (mirror server.js).
   const jobs = deps.map((d) => ({ dep: d, eligibleAt: d.tDeposit + dMin + Math.floor(R() * (dMax - dMin + 1)) }));
@@ -114,11 +114,11 @@ const fmt = (x) => (x * 100).toFixed(1) + "%";
 console.log("Analyst harness — akurasi tebakan top-1 deposit↔withdraw (target: ≈ baseline 1/K)");
 console.log("SIMULASI offline; klaim hanya 'terukur', bukan jaminan. " + RUNS + " run per konfigurasi.\n");
 for (const K of [2, 4, 8, 16, 32, 64]) {
-  for (const [label, dMin, dMax, B, S] of [["1-3 jam, batch=1 (lama)", 3600, 10800, 1, 0], ["1-3 jam, batch=8 shuffle", 3600, 10800, 8, 0], ["1-3 jam, slot 10 mnt", 3600, 10800, 0, 600], ["1-3 menit (testing)", 60, 180, 1, 0]]) {
+  for (const [label, dMin, dMax, B, S, stealth] of [["1-3 jam, batch=1 (lama)", 3600, 10800, 1, 0, false], ["1-3 jam, batch=8 shuffle", 3600, 10800, 8, 0, false], ["1-3 jam, slot 10 mnt", 3600, 10800, 0, 600, false], ["1-3 jam, slot + stealth", 3600, 10800, 0, 600, true], ["1-3 menit (testing)", 60, 180, 1, 0, false]]) {
     let a = { fifo: 0, timing: 0, funding: 0, random: 0, effK: 0, reuse: 0 };
     for (let r = 0; r < RUNS; r++) {
       // sharedFunders=ceil(K/4): skenario BURUK (funder berbagi) agar funding graph terlihat
-      const sim = simulate({ n: K, dMin, dMax, kMin: Math.min(K, 10), sharedFunders: Math.ceil(K / 4), batchSize: B, slotSec: S, seed: r * 7919 + K });
+      const sim = simulate({ n: K, dMin, dMax, kMin: Math.min(K, 10), sharedFunders: Math.ceil(K / 4), batchSize: B, slotSec: S, seed: r * 7919 + K, stealth });
       const res = analyze(sim, K);
       for (const k of Object.keys(a)) a[k] += res[k] / RUNS;
     }
@@ -129,6 +129,26 @@ for (const K of [2, 4, 8, 16, 32, 64]) {
   }
   console.log("");
 }
+console.log(`
+=== LAPISAN TAMBAHAN: CONFIDENTIAL AMOUNTS (Token-2022 ConfidentialMintBurn) ===
+Diukur EMPIRIS di devnet 2026-11-28 (mint BcqR3iktfgSkEVeV7WXFuiqX9coBx3zE9xq87eZJYrxf),
+bukan simulasi: parse tx mint 500.00 / transfer 123.45 / burn 100.00 (nilai asli
+hanya diketahui pembuat tx):
+- amount-link  : amount TIDAK ADA di instruction data maupun token-balance meta
+  (pre/post = 0/none). Heuristik amount kehilangan inputnya -> jatuh ke tebakan
+  uniform 1/K. Hiding bersifat informasi-teoretis (Pedersen): aman bahkan jika
+  P=NP. Binding (konservasi supply) tetap komputasional (discrete log).
+- timing       : TETAP PUBLIK (blockTime tiap tx terlihat) -> lapisan slot tetap
+  wajib; CT tidak menggantikannya.
+- address      : TETAP PUBLIK (ATA sumber/tujuan terlihat di tiap tx) -> lapisan
+  stealth tetap wajib; CT tidak memutus tautan alamat.
+- funding graph: TETAP PUBLIK (fee payer terlihat) -> batas desain yang sama.
+- Konservasi supply dipaksakan ZK (equality + validity + range proofs diverifikasi
+  on-chain oleh ZkElGamalProof): "burn X, mint jumlah berbeda" yang ia bayangkan
+  berjalan TANPA operator tepercaya — bukan lewat label, lewat bukti.
+- Harga: tiap operasi = 4-5 tx (proof verify + context state + apply pending),
+  rent ~0.005 SOL context state per konfigurasi akun, dan RPC publik butuh pacing.
+`);
 console.log(`
 Interpretasi (untuk dilaporkan apa adanya):
 - entropy = log2(effK) adalah ukuran Hartley anonymity set dalam bit: privasi tumbuh
