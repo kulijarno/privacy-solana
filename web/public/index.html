@@ -54,48 +54,51 @@ summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 <div class="sub">deposit dari wallet-mu → pool → withdraw via relayer ke wallet tujuan · <b>link A→B terputus</b> · <span id="networkPill" class="pill"></span> <span id="progId" class="mono"></span></div>
 
 <div class="panel">
-  <h2>Wallet</h2>
+  <h2>1 · Wallet</h2>
   <div class="row">
-    <button id="btnBrowser" class="primary">🪪 Buat Wallet Browser</button>
-    <button id="btnKeypad">Vault Server</button>
+    <button id="btnBrowser" class="primary">🪪 Wallet Browser (1 klik, auto-airdrop)</button>
     <button id="btnPhantom">Phantom</button>
-    <button id="btnDisconnect" style="display:none">Disconnect</button>
   </div>
   <div class="row mono"><span id="walletInfo"></span></div>
   <div class="row">saldo: <b id="activeBal" class="big"></b> · address: <span id="activePk" class="mono"></span></div>
-  <div class="row mono">program: <span id="progId"></span> · pool vault (PDA): <span id="poolPda"></span></div>
-  <div class="row mono">relayer: <span id="relayerPk"></span> · relayer bal: <span id="relayerBal"></span></div>
   <div class="row">
-    <button id="btnFaucet">💧 Airdrop 5 SOL</button>
-    <span style="flex:1"></span>
-    <span id="validatorPill" class="pill">validator…</span>
+    <button id="btnFaucet" style="font-size:12px;padding:4px 10px">💧 Airdrop 5 SOL (kalau saldo 0)</button>
   </div>
-  <div class="hint">Wallet Browser = keypair asli di browser-mu (persisten). Phantom: butuh browser utama + set network devnet. Kalau saldo 0 → klik Airdrop.</div>
 </div>
 
 <div class="panel">
-  <h2>🔒 Kirim Privat</h2>
+  <h2>2 · 🔒 Kirim Privat</h2>
   <label>Ke wallet B (penerima — address fresh disarankan)</label>
   <div class="row">
     <input id="psRecipient" placeholder="pubkey wallet B">
     <button id="btnFreshRecip" title="generate address fresh">🎲</button>
   </div>
-  <label>Jumlah (SOL — kelipatan 1)</label>
+  <label>Jumlah (SOL)</label>
   <input id="psAmount" type="number" min="0" step="0.01" value="1" style="min-width:110px"> <span class="hint" style="margin:0">SOL</span>
-  <div class="row" style="margin-top:8px">
-    <label style="margin:0"><input id="psJitter" type="checkbox" checked style="width:auto"> jeda acak antar-tx (privasi waktu lebih baik, sedikit lebih lambat)</label>
-  </div>
   <div id="psPreview" class="hint" style="margin-top:8px;border:1px solid #444;border-radius:8px;padding:8px"></div>
   <div id="anonSet" class="hint">anonymity set: memuat…</div>
   <div class="row" style="margin-top:10px">
     <button id="btnPrivateSend" class="primary" style="font-size:16px">🔒 Kirim Privat</button>
   </div>
-  <pre id="psResult">Isi wallet B + jumlah SOL. Satu klik: note dibuat, dideposit, dan withdraw dijadwalkan otomatis — fee relayer dipotong dari jumlah kirim. Preview di atas menunjukkan PERSIS yang diterima B sebelum kamu kirim.</pre>
-  <div class="hint">Jujur soal jejak: deposit-mu TERLIHAT berasal dari wallet-mu (itu publik). Yang diputus kriptografi adalah link deposit → penerima B: withdraw keluar via relayer dengan bukti ZK, tanpa membuka note mana yang dibelanjakan. Sisa kebocoran: pola waktu (diredam jeda acak, tapi rentang pendek tetap bisa dikorelasikan) & ukuran anonymity set (K di atas) — K kecil = mudah ditebak. Denominasi tetap 1 SOL per note: jumlah dibulatkan ke bawah ke kelipatan note, tanpa kembalian. Privasi = unlinkability, bukan invisibility.</div>
+  <pre id="psResult">Isi wallet B + jumlah SOL, lalu satu klik. Sisanya otomatis: note dibuat, dideposit, withdraw dijadwalkan dengan jeda acak, fee dipotong dari jumlah kirim.</pre>
+  <div class="hint">Jujur: deposit terlihat dari wallet-mu (publik); link deposit→penerima yang diputus ZK. Sisa jejak: pola waktu & K kecil. Denominasi tetap 1 SOL/note, tanpa kembalian. Privasi = unlinkability, bukan invisibility.</div>
 </div>
 
 <details>
-  <summary>Panel lanjutan (deposit manual · kirim biasa · attack lab · analyst)</summary>
+  <summary>Panel lanjutan (teknis wallet · deposit manual · kirim biasa · attack lab · analyst · opsi privasi)</summary>
+  <div class="panel">
+    <h2>Teknis wallet & jaringan</h2>
+    <div class="row">
+      <button id="btnKeypad">Vault Server</button>
+      <button id="btnDisconnect">Disconnect</button>
+    </div>
+    <div class="row mono">program: <span id="progId"></span> · pool vault (PDA): <span id="poolPda"></span></div>
+    <div class="row mono">relayer: <span id="relayerPk"></span> · relayer bal: <span id="relayerBal"></span></div>
+    <div class="row"><span id="validatorPill" class="pill">validator…</span></div>
+    <label style="margin:0"><input id="psJitter" type="checkbox" checked style="width:auto"> jeda acak antar-tx (privasi waktu lebih baik, sedikit lebih lambat) — default aktif</label>
+    <div class="hint">Wallet Browser = keypair asli di browser-mu (persisten). Phantom: butuh browser utama + set network devnet.</div>
+    <div class="hint">Versi lengkap soal jejak: deposit-mu TERLIHAT berasal dari wallet-mu (itu publik). Yang diputus kriptografi adalah link deposit → penerima B: withdraw keluar via relayer dengan bukti ZK, tanpa membuka note mana yang dibelanjakan. Sisa kebocoran: pola waktu (diredam jeda acak, tapi rentang pendek tetap bisa dikorelasikan) & ukuran anonymity set (K di panel utama) — K kecil = mudah ditebak. Denominasi tetap 1 SOL per note: jumlah dibulatkan ke bawah ke kelipatan note, tanpa kembalian. Privasi = unlinkability, bukan invisibility.</div>
+  </div>
   <div class="panel">
     <h2>Kirim SOL biasa (⚠ terlacak 100%)</h2>
     <div class="row">
