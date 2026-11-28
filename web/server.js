@@ -156,6 +156,14 @@ const WORKERS = Math.max(1, parseInt(process.env.PROVE_WORKERS || "3", 10));
 const SLOT_SEC = parseInt(process.env.WITHDRAW_SLOT_SEC || "0", 10);
 let LAST_FIRE_AT = 0;
 let PUMPING = false;
+// Multi-relayer: daftar keypair relayer (RELAYER_KEYPAIRS, koma-separasi). Withdraw
+// memilih relayer ACAK per job — memecah pola "semua withdraw dari 1 alamat relayer".
+// JUJUR: alamat relayer tetap publik; analis bisa meng-cluster lewat sumber pendanaan
+// gas. Tiap relayer butuh gas sendiri. Tor-friendly: server bind 127.0.0.1 (bisa di
+// belakang hidden service/cloudflared); RPC tetap melihat IP server — untuk produksi
+// pakai RPC sendiri atau proxy.
+const RELAYER_PATHS = (process.env.RELAYER_KEYPAIRS || "").split(",").map((s) => s.trim()).filter(Boolean);
+if (!RELAYER_PATHS.length) RELAYER_PATHS.push(RELAYER);
 // Gate efektif-K: withdraw DITAHAN sampai anonymity set >= K_MIN (0 = nonaktif;
 // produksi disarankan 10+). Fee SERAGAM untuk semua withdraw (output identik).
 const K_MIN = parseInt(process.env.POOL_K_MIN || "0", 10);
@@ -193,20 +201,22 @@ function spcAsync(args) {
 }
 async function runWithdrawJob(j) {
   j.status = "running"; j.startedAt = Date.now();
+  const rpath = RELAYER_PATHS[Math.floor(Math.random() * RELAYER_PATHS.length)];
+  try { j.relayer = readKeypairPub(rpath); } catch {}
   if (DEMO_CODE) {
     // DEMO PUBLIK: SIMULASI yang JELAS — tidak pernah withdraw sungguhan di sini.
     j.status = "simulated";
     j.note = "SIMULASI (demo publik): proving key hanya ada di PC pemilik. Jalankan website ini di PC (bash start-web-devnet.sh) — langkah ini benar-benar mengirim " + ((NOTE_LAMPORTS - j.fee) / 1e9) + " SOL ke wallet B di sana.";
     return;
   }
-  // Cek gas relayer SEBELUM proving — gagal cepat dengan pesan jelas.
+  // Cek gas relayer TERPILIH SEBELUM proving — gagal cepat dengan pesan jelas.
   try {
-    const bal = await rpcPost("getBalance", [readKeypairPub(RELAYER)]);
+    const bal = await rpcPost("getBalance", [j.relayer || readKeypairPub(rpath)]);
     if (bal.value < MIN_RELAYER) {
-      j.status = "error"; j.error = "relayer kehabisan gas (<" + MIN_RELAYER + " lamports) — top up relayer, lalu jadwalkan ulang"; return;
+      j.status = "error"; j.error = "relayer " + (j.relayer || "?").slice(0, 8) + "… kehabisan gas (<" + MIN_RELAYER + " lamports) — top up relayer, lalu jadwalkan ulang"; return;
     }
   } catch {}
-  const r = await spcAsync(["--wallet", RELAYER, "--keystore", NOTES, "--rpc", RPC, "withdraw", "--note", String(j.noteIndex), "--recipient", j.recipient, "--fee", String(j.fee)]);
+  const r = await spcAsync(["--wallet", rpath, "--keystore", NOTES, "--rpc", RPC, "withdraw", "--note", String(j.noteIndex), "--recipient", j.recipient, "--fee", String(j.fee)]);
   const out = r.out;
   if (r.status === 0) {
     j.status = "done";
@@ -307,6 +317,7 @@ const server = http.createServer(async (req, res) => {
         workers: WORKERS,
         kMin: K_MIN,
         feeUniform: true,
+        relayerCount: RELAYER_PATHS.length,
         payer: readKeypairPub(PAYER),
         relayer: readKeypairPub(RELAYER),
         payerBalance: sol(["--url", RPC, "balance", readKeypairPub(PAYER)]).stdout.trim(),
