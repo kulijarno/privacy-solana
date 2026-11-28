@@ -57,9 +57,11 @@ function sol(args) {
 }
 
 function poolPda() {
-  // PDA ["pool"] atas program id — off-curve check ed25519 (standard findProgramAddress)
-  const pid = Buffer.from(PROGRAM_ID, "base64");
-  for (let nonce = 0; nonce < 256; nonce++) {
+  // PDA ["pool"] atas program id — standard findProgramAddress (bump 255 turun).
+  // FIX v8: dua bug lama — (1) PROGRAM_ID di-decode "base64" padahal base58;
+  // (2) isOnCurve lama logikanya TERBALIK (mengembalikan PDA yang on-curve → alamat salah).
+  const pid = b58dec(PROGRAM_ID);
+  for (let nonce = 255; nonce >= 0; nonce--) {
     const h = crypto.createHash("sha256")
       .update(Buffer.from("pool")).update(Buffer.from([nonce])).update(pid)
       .update(Buffer.from("ProgramDerivedAddress")).digest();
@@ -84,23 +86,24 @@ function b58dec(s) {
   return Buffer.from(hex, "hex");
 }
 
-// ---- ed25519 on-curve check (untuk PDA) ----
+// ---- ed25519 on-curve check (decompression RFC 8032: x²v ≡ u (mod p)) ----
+// FIX v8: menggantikan versi lama yang terbalik + tidak mem-mask bit tanda.
 function isOnCurve(p) {
   const P = 2n ** 255n - 19n;
   const d = 37095705934669439343138083508754565189542113879843219016388785533085940283555n;
-  let y = BigInt("0x" + Buffer.from(p.slice().reverse()).toString("hex")) % P; // LE → int
-  if (y >= P) y -= P;
+  const bytes = Buffer.from(p);
+  bytes[31] &= 0x7f; // buang bit tanda x
+  let y = 0n;
+  for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(bytes[i]);
+  if (y >= P) return false;
   const y2 = (y * y) % P;
-  const u = (y2 - 1n + P) % P;
-  const v = (d * y2 + 1n) % P;
-  let x = modPow(u, (P + 3n) / 8n, P);
-  if ((x * x) % P !== u % P) {
-    const I = modPow(2n, (P - 1n) / 4n, P);
-    x = (x * I) % P;
-    if ((x * x) % P !== u % P) return true; // tak terdekompress = off-curve ✓
-  }
-  if ((x % 2n) !== 0n) x = P - x;
-  return false; // terdekompress = on-curve
+  const u = (y2 - 1n + P) % P;          // y² - 1
+  const v = ((d * y2) % P + 1n) % P;    // d·y² + 1
+  let x = u * modPow(v, 3n, P) % P * modPow(u * modPow(v, 7n, P) % P, (P - 5n) / 8n, P) % P;
+  const ok = () => ((x * x % P) * v) % P === u;
+  if (ok()) return true;
+  x = x * modPow(2n, (P - 1n) / 4n, P) % P; // kalikan sqrt(-1)
+  return ok();
 }
 function modPow(b, e, m) {
   let r = 1n; b %= m;
@@ -125,8 +128,32 @@ function body(req) {
 }
 
 // ---- server ----
+// DEMO PUBLIK (opsional): set DEMO_CODE untuk mewajibkan kode akses dan
+// mengunci surface ke deposit-only. Endpoint yang memakai wallet server
+// (deposit/server, send, privatesend, airdrop, keypad, bw/*) diblok; withdraw
+// sungguhan diblok (attack lab tetap jalan = negative tests gratis).
+// Tidak ada wallet bernilai nyata di balik mode ini.
+const DEMO_CODE = process.env.DEMO_CODE || "";
+const DEMO_BLOCKED = ["/api/airdrop", "/api/keypad/new", "/api/deposit/server", "/api/send", "/api/bw/new", "/api/bw/secret", "/api/bw/backup", "/api/privatesend"];
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
+  if (DEMO_CODE) {
+    const cookie = req.headers.cookie || "";
+    if (url.searchParams.get("code") === DEMO_CODE) {
+      res.setHeader("Set-Cookie", `demo=${DEMO_CODE}; Path=/; HttpOnly; SameSite=Lax`);
+    } else if (!cookie.split(";").some((c) => c.trim() === `demo=${DEMO_CODE}`)) {
+      res.writeHead(403, { "Content-Type": "text/html; charset=utf-8" });
+      return res.end("<h3>Demo privat — butuh kode akses.</h3><p>Minta link lengkap ke pemilik demo.</p>");
+    }
+    if (DEMO_BLOCKED.includes(url.pathname)) {
+      return json(res, 403, { error: "dinonaktifkan di demo publik (deposit-only, tanpa wallet server)" });
+    }
+    if (url.pathname === "/api/withdraw" && req.method === "POST") {
+      const b0 = await body(req);
+      if (!b0.attack) return json(res, 403, { error: "withdraw sungguhan dinonaktifkan di demo publik — attack lab (negative tests) tetap bisa" });
+      req._demoBody = b0; // body sudah terkonsumsi — teruskan ke handler
+    }
+  }
   try {
     // ---- static ----
     const NOCACHE = { "Cache-Control": "no-store, must-revalidate" };
@@ -160,6 +187,7 @@ const server = http.createServer(async (req, res) => {
         rpcUrl: RPC,
         programId: PROGRAM_ID,
         poolPda: pda,
+        demo: !!DEMO_CODE,
         payer: readKeypairPub(PAYER),
         relayer: readKeypairPub(RELAYER),
         payerBalance: sol(["--url", RPC, "balance", readKeypairPub(PAYER)]).stdout.trim(),
@@ -183,11 +211,17 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/note/new" && req.method === "POST") {
       const r = spc(["--wallet", PAYER, "--keystore", NOTES, "--rpc", RPC, "new-note"]);
       const n = notes();
-      return json(res, 200, { ok: r.status === 0, index: n.length - 1, note: n[n.length - 1], out: r.stdout });
+      const last = n[n.length - 1] || {};
+      // FIX v8: jangan kirim secret/nullifier ke respons HTTP — UI hanya butuh index + commitment.
+      return json(res, 200, { ok: r.status === 0, index: n.length - 1, commitment_hex: last.commitment_hex || null, out: r.stdout });
     }
 
     if (url.pathname === "/api/notes" && req.method === "GET") {
-      return json(res, 200, { notes: notes() });
+      // REDACT: jangan pernah kirim secret/nullifier ke respons HTTP — halaman
+      // hanya butuh commitment + status. (Sebelumnya secret_hex ikut terkirim:
+      // situs/proses lokal mana pun bisa membaca note rahasia dari 127.0.0.1:3777.)
+      const safe = notes().map((n) => ({ commitment_hex: n.commitment_hex || null, leaf_index: n.leaf_index ?? null, deposit_sig: n.deposit_sig || null, recipient: n.recipient || null }));
+      return json(res, 200, { notes: safe });
     }
 
     if (url.pathname === "/api/sync" && req.method === "POST") {
@@ -203,7 +237,7 @@ const server = http.createServer(async (req, res) => {
       const { pda } = poolPda();
       const bh = sol(["--url", RPC, "getLatestBlockhash"]);
       return json(res, 200, {
-        commitment: note.commitmentHex || null, // diisi bila tersimpan; kalau tidak, server hitung di bawah
+        commitment: note.commitment_hex || note.commitmentHex || null, // FIX v8: keystore menyimpan snake_case (note.rs) — camelCase lama selalu null → deposit browser gagal "commitment belum tersimpan"
         poolPda: pda,
         programId: PROGRAM_ID,
         payer: readKeypairPub(PAYER),
@@ -227,7 +261,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/withdraw" && req.method === "POST") {
-      const b = await body(req);
+      const b = req._demoBody || await body(req);
       const args = ["--wallet", b.mode === "self" ? PAYER : RELAYER, "--keystore", NOTES, "--rpc", RPC,
         "withdraw", "--note", String(b.noteIndex), "--recipient", b.recipient];
       if (b.attack === "corrupt_proof") args.push("--corrupt-proof");
