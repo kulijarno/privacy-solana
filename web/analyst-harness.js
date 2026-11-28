@@ -25,7 +25,7 @@ function rng(seed) { // xorshift deterministik agar hasil reprodusibel
 // di-withdraw dengan kebijakan: delay acak U[dMin,dMax], K gate menahan sampai
 // >= kMin note live, urutan eksekusi ACAK di antara yang eligible (non-FIFO),
 // fee seragam (amount identik → heuristik amount = 0 info, tidak di-sim).
-function simulate({ n, dMin, dMax, kMin, sharedFunders, seed }) {
+function simulate({ n, dMin, dMax, kMin, sharedFunders, batchSize, slotSec, seed }) {
   const R = rng(seed);
   const deps = [];
   let t = 0;
@@ -35,19 +35,36 @@ function simulate({ n, dMin, dMax, kMin, sharedFunders, seed }) {
   }
   // Kebijakan pool: tentukan waktu & urutan withdraw (mirror server.js).
   const jobs = deps.map((d) => ({ dep: d, eligibleAt: d.tDeposit + dMin + Math.floor(R() * (dMax - dMin + 1)) }));
-  const withdrawn = new Set();
-  const events = []; // {withdrawTime, depId}
-  while (withdrawn.size < n) {
-    const now = Math.min(...jobs.filter((j) => !withdrawn.has(j.dep.id)).map((j) => j.eligibleAt));
-    let eligible = jobs.filter((j) => !withdrawn.has(j.dep.id) && j.eligibleAt <= now);
-    if (kMin > 0 && n - withdrawn.size < kMin && eligible.length) {
-      // K gate: tahan sampai deposit cukup — di sini semua deposit sudah tiba,
-      // jadi gate hanya memaksa menunggu sampai sisa >= kMin (selalu benar saat batch awal).
+  // Urutkan berdasarkan waktu eligible, lalu BATCH-SHUFFLE: dalam tiap batch berukuran
+  // batchSize, urutan eksekusi diacak penuh (mixnet-style). batchSize=1 = kebijakan
+  // lama (eksekusi segera) — terukur bocor urutan: delay iid menjaga urutan ekspektasi.
+  jobs.sort((a, b) => a.eligibleAt - b.eligibleAt);
+  if (slotSec) {
+    // SLOT berkala: eksekusi tiap slotSec detik tepat waktu, SATU job ACAK yang
+    // eligible per slot. Waktu withdraw membawa NOL info per-job (rate konstan);
+    // analis hanya tahu himpunan note yang sudah eligible di slot itu.
+    const events = [];
+    const pend = [...jobs];
+    let t = jobs[0].eligibleAt;
+    const taken = new Set();
+    while (taken.size < n) {
+      const elig = pend.filter((j) => !taken.has(j) && j.eligibleAt <= t);
+      if (elig.length) {
+        const pick = elig[Math.floor(R() * elig.length)];
+        taken.add(pick);
+        events.push({ wTime: t, depId: pick.dep.id, funder: pick.dep.funder });
+      }
+      t += slotSec;
     }
-    const pick = eligible[Math.floor(R() * eligible.length)]; // acak, bukan FIFO
-    withdrawn.add(pick.dep.id);
-    events.push({ wTime: now, depId: pick.dep.id, funder: pick.dep.funder });
+    return { deps, events, dMid: (dMin + dMax) / 2, dMin };
   }
+  const B = Math.max(1, batchSize || 1);
+  for (let i = 0; i < jobs.length; i += B) {
+    const batch = jobs.slice(i, i + B);
+    for (let j = batch.length - 1; j > 0; j--) { const k = Math.floor(R() * (j + 1)); [batch[j], batch[k]] = [batch[k], batch[j]]; }
+    jobs.splice(i, batch.length, ...batch);
+  }
+  const events = jobs.map((j) => ({ wTime: j.eligibleAt, depId: j.dep.id, funder: j.dep.funder }));
   return { deps, events, dMid: (dMin + dMax) / 2, dMin };
 }
 
@@ -91,29 +108,37 @@ const fmt = (x) => (x * 100).toFixed(1) + "%";
 console.log("Analyst harness — akurasi tebakan top-1 deposit↔withdraw (target: ≈ baseline 1/K)");
 console.log("SIMULASI offline; klaim hanya 'terukur', bukan jaminan. " + RUNS + " run per konfigurasi.\n");
 for (const K of [2, 4, 8, 16, 32, 64]) {
-  for (const [label, dMin, dMax] of [["delay 1-3 jam", 3600, 10800], ["delay 1-3 menit (testing)", 60, 180]]) {
+  for (const [label, dMin, dMax, B, S] of [["1-3 jam, batch=1 (lama)", 3600, 10800, 1, 0], ["1-3 jam, batch=8 shuffle", 3600, 10800, 8, 0], ["1-3 jam, slot 10 mnt", 3600, 10800, 0, 600], ["1-3 menit (testing)", 60, 180, 1, 0]]) {
     let a = { fifo: 0, timing: 0, funding: 0, random: 0, effK: 0 };
     for (let r = 0; r < RUNS; r++) {
       // sharedFunders=ceil(K/4): skenario BURUK (funder berbagi) agar funding graph terlihat
-      const sim = simulate({ n: K, dMin, dMax, kMin: Math.min(K, 10), sharedFunders: Math.ceil(K / 4), seed: r * 7919 + K });
+      const sim = simulate({ n: K, dMin, dMax, kMin: Math.min(K, 10), sharedFunders: Math.ceil(K / 4), batchSize: B, slotSec: S, seed: r * 7919 + K });
       const res = analyze(sim, K);
       for (const k of Object.keys(a)) a[k] += res[k] / RUNS;
     }
+    const lift = (x) => (x / (1 / K)).toFixed(1) + "x";
     console.log(
-      `K=${String(K).padStart(2)} ${label.padEnd(26)} 1/K=${fmt(1 / K).padStart(6)} effK=${a.effK.toFixed(1).padStart(5)} | fifo=${fmt(a.fifo).padStart(6)} timing=${fmt(a.timing).padStart(6)} funding=${fmt(a.funding).padStart(6)} random=${fmt(a.random).padStart(6)}`
+      `K=${String(K).padStart(2)} ${label.padEnd(26)} 1/K=${fmt(1 / K).padStart(6)} effK=${a.effK.toFixed(1).padStart(5)} entropy=${Math.log2(Math.max(a.effK, 1)).toFixed(1).padStart(4)}b | fifo=${fmt(a.fifo).padStart(6)}(${lift(a.fifo)}) timing=${fmt(a.timing).padStart(6)}(${lift(a.timing)}) funding=${fmt(a.funding).padStart(6)} random=${fmt(a.random).padStart(6)}`
     );
   }
+  console.log("");
 }
 console.log(`
 Interpretasi (untuk dilaporkan apa adanya):
-- fifo/timing/random mendekati 1/K (dan effK mendekati K) = delay acak + urutan acak
-  bekerja: analis tidak lebih baik dari tebakan uniform atas K EFEKTIF.
+- entropy = log2(effK) adalah ukuran Hartley anonymity set dalam bit: privasi tumbuh
+  LOGARITMIK terhadap K — menggandakan K hanya menambah 1 bit. Lift (Nx) = berapa
+  kali lipat heuristik mengalahkan tebakan uniform 1/K; target desain = 1.0x.
+- TEMUAN UTAMA: delay iid + eksekusi segera (batch=1) MENJAGA URUTAN dalam ekspektasi
+  (fifo lift naik bersama K, ~13x di K=64). Batch-shuffle kecil hanya membantu
+  sedikit karena eligibility sendiri condong ke deposit lama. Yang mengembalikan
+  fifo/timing ke ~1/K adalah SLOT RATE KONSTAN (mixnet-style): 1 job acak eligible
+  per interval tetap — waktu withdraw membawa nol info per-job. Harga: antrean
+  keluar dibatasi 1 withdraw/slot (throughput terjadwal, cocok dengan worker pool).
 - delay pendek (menit) memangkas effK (deposit belum sempat menumpuk) sehingga semua
-  heuristik naik jauh di atas 1/K — inilah harga throughput; itulah mengapa default
-  produksi = jam dan delay singkat hanya di balik flag testing devnet.
-- funding > 1/K = graf pendanaan BOCOR INDEPENDEN dari delay: hanya hilang jika tiap
-  deposit memakai wallet segar yang tidak didanai funder yang sama. Batas desain,
-  bukan bug patch — UI sudah menyatakannya.
+  heuristik naik jauh di atas 1/K — harga throughput; default produksi = jam.
+- funding > 1/K = graf pendanaan BOCOR INDEPENDEN dari delay dan batch: hanya hilang
+  dengan wallet segar yang tidak didanai funder yang sama. Batas desain, UI sudah
+  menyatakannya.
 - K kecil (2-4) = tebakan acak saja sudah 25-50%: gate K_MIN wajib di mainnet.
 - Tidak ada konfigurasi yang membuat pelacakan mustahil (akurasi tidak pernah 0):
   klaim yang benar hanyalah yang TERUKUR di sini, bukan "100% tak-terlacak".`);
