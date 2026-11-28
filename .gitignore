@@ -1,0 +1,57 @@
+# ===== Build artifacts =====
+target/
+build/
+.deploy/
+*.so
+*.a
+*.o
+*.d
+*.pyc
+__pycache__/
+
+# ===== Secrets: keypairs, seed phrases, note secrets, wallet state =====
+# JANGAN pernah commit file-file ini. Devnet keys pun tetap private.
+keys/
+keys-*/
+web/keys/
+*.key
+*.json.key
+keypair*.json
+wallet*.json
+payer*.json
+relayer*.json
+recipient*.json
+*-notes.json
+notes*.json
+truth.json
+ui-state.json
+browser-wallet.json
+private-notes/
+Prover.toml
+.env
+.env.*
+typesafe-key*
+
+# ===== ZK artifacts (generated / large) =====
+*.ptau
+*.zkey
+proofs/
+*.r1cs
+*.params
+*.pw
+*.proof
+*.ccs
+*.pk
+*.gz
+
+# ===== Logs =====
+*.log
+
+# ===== OS / IDE =====
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# ===== Dependencies =====
+node_modules/

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="id" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kirim Privat — Solana</title>
+<style>
+:root {
+  --bg: #0b0f14;
+  --panel: #111823;
+  --panel2: #16202e;
+  --accent: #4fd1c5;
+  --accent2: #63b3ed;
+  --ok: #48bb78;
+  --warn: #f6ad55;
+  --bad: #fc8181;
+  --text: #e2e8f0;
+  --muted: #7b8ba3;
+  --border: #233043;
+  --radius: 10px;
+  --font: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--text); font-family: var(--font); margin: 0; padding: 24px; max-width: 760px; margin-inline: auto; }
+h1 { font-size: 20px; margin: 0 0 4px; }
+h2 { font-size: 13px; color: var(--accent); text-transform: uppercase; letter-spacing: 2px; margin: 0 0 10px; }
+.sub { color: var(--muted); font-size: 12px; margin-bottom: 18px; }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin-bottom: 16px; }
+button { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 9px 14px; font-family: var(--font); font-size: 13px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: #04201d; border-color: var(--accent); font-weight: bold; font-size: 15px; padding: 13px; width: 100%; }
+button.danger { background: transparent; color: var(--bad); border-color: var(--bad); }
+button:disabled { opacity: .4; cursor: not-allowed; }
+input, select { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: var(--font); font-size: 14px; width: 100%; }
+.row { display: flex; gap: 8px; margin: 8px 0; align-items: center; }
+.mono { word-break: break-all; font-size: 11px; color: var(--muted); }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+.pill { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; border: 1px solid var(--border); }
+.pill.ok { border-color: var(--ok); color: var(--ok); }
+.pill.bad { border-color: var(--bad); color: var(--bad); }
+.banner { background: #1a2430; border: 1px solid var(--accent2); color: var(--accent2); padding: 10px; border-radius: 8px; font-size: 12px; margin: 8px 0; }
+.hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
+label { font-size: 12px; color: var(--muted); display: block; margin: 12px 0 4px; }
+pre { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 11px; overflow: auto; max-height: 260px; white-space: pre-wrap; }
+table { width: 100%; font-size: 12px; border-collapse: collapse; }
+td, th { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+details { margin-top: 14px; }
+summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+.big { font-size: 26px; font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>🔒 Kirim Privat — Solana</h1>
+<div class="sub">deposit dari wallet-mu → pool → withdraw via relayer ke wallet tujuan · <b>link A→B terputus</b> · <span id="networkPill" class="pill"></span> <span id="progId" class="mono"></span></div>
+
+<div class="panel">
+  <h2>Wallet</h2>
+  <div class="row">
+    <button id="btnBrowser" class="primary">🪪 Buat Wallet Browser</button>
+    <button id="btnKeypad">Vault Server</button>
+    <button id="btnPhantom">Phantom</button>
+    <button id="btnDisconnect" style="display:none">Disconnect</button>
+  </div>
+  <div class="row mono"><span id="walletInfo"></span></div>
+  <div class="row">saldo: <b id="activeBal" class="big"></b> · address: <span id="activePk" class="mono"></span></div>
+  <div class="row mono">program: <span id="progId"></span> · pool vault (PDA): <span id="poolPda"></span></div>
+  <div class="row mono">relayer: <span id="relayerPk"></span> · relayer bal: <span id="relayerBal"></span></div>
+  <div class="row">
+    <button id="btnFaucet">💧 Airdrop 5 SOL</button>
+    <span style="flex:1"></span>
+    <span id="validatorPill" class="pill">validator…</span>
+  </div>
+  <div class="hint">Wallet Browser = keypair asli di browser-mu (persisten). Phantom: butuh browser utama + set network devnet. Kalau saldo 0 → klik Airdrop.</div>
+</div>
+
+<div class="panel">
+  <h2>🔒 Kirim Privat</h2>
+  <label>Ke wallet B (penerima — address fresh disarankan)</label>
+  <div class="row">
+    <input id="psRecipient" placeholder="pubkey wallet B">
+    <button id="btnFreshRecip" title="generate address fresh">🎲</button>
+  </div>
+  <label>Jumlah (SOL — kelipatan 1)</label>
+  <input id="psAmount" type="number" min="1" max="8" value="1">
+  <div class="row" style="margin-top:14px">
+    <button id="btnPrivateSend" class="primary" style="font-size:16px">🔒 Kirim Privat</button>
+  </div>
+  <pre id="psResult">Isi wallet B + jumlah, lalu kirim. Riwayat lengkap muncul di sini.</pre>
+  <div class="hint">Yang terlihat on-chain: deposit anonim ke pool + withdraw ke B via relayer. TIDAK ADA edge wallet-mu → B. Note = bukti kepemilikan (tersimpan server lokal).</div>
+</div>
+
+<details>
+  <summary>Panel lanjutan (deposit manual · kirim biasa · attack lab · analyst)</summary>
+  <div class="panel">
+    <h2>Kirim SOL biasa (⚠ terlacak 100%)</h2>
+    <div class="row">
+      <input id="sendTo" placeholder="pubkey penerima" style="flex:1">
+      <input id="sendAmount" type="number" step="0.1" value="0.5" style="width:90px">
+      <button id="btnSend">Kirim</button>
+    </div>
+    <div id="sendResult" class="mono"></div>
+  </div>
+  <div class="panel">
+    <h2>Deposit manual + Notes</h2>
+    <div class="row">
+      <button id="btnNewNote">+ Buat Note</button>
+      <input id="depNote" type="number" min="0" value="0" style="width:70px">
+      <button id="btnDepWallet">Deposit (wallet aktif)</button>
+      <button id="btnDepServer">Deposit (server)</button>
+    </div>
+    <div id="noteList"></div>
+    <div id="depResult" class="mono"></div>
+  </div>
+  <div class="panel">
+    <h2>⚔ Attack Lab (semua WAJIB ditolak)</h2>
+    <div class="row">
+      <select id="atkType">
+        <option value="corrupt_proof">Corrupt proof</option>
+        <option value="fake_root">Fake root</option>
+        <option value="tamper_naive">Tamper naive</option>
+        <option value="tamper_smart">Tamper smart</option>
+      </select>
+      <button id="btnAttack" class="danger">Jalankan</button>
+    </div>
+    <div id="atkResult" class="mono"></div>
+  </div>
+  <div class="panel">
+    <h2>📊 Analyst + Jev</h2>
+    <div class="row">
+      <button id="btnAnalyst">Analyst Report</button>
+      <button id="btnVerdict">Jev Verdict</button>
+    </div>
+    <pre id="analystOut">(…)</pre>
+    <div id="verdictOut"></div>
+  </div>
+</details>
+
+<script src="/vendor/buffer.min.js"></script>
+<script src="/vendor/solana-web3.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
