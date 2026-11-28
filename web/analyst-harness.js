@@ -31,7 +31,7 @@ function simulate({ n, dMin, dMax, kMin, sharedFunders, batchSize, slotSec, seed
   let t = 0;
   for (let i = 0; i < n; i++) {
     t += Math.floor(R() * 300); // batch: deposit berdekatan (≤5 menit antar) agar overlap
-    deps.push({ id: i, tDeposit: t, funder: sharedFunders ? Math.floor(i / Math.max(1, Math.floor(n / sharedFunders))) : i });
+    deps.push({ id: i, tDeposit: t, funder: sharedFunders ? Math.floor(i / Math.max(1, Math.floor(n / sharedFunders))) : i, recip: Math.floor(R() * Math.max(1, Math.ceil(n / 3))) });
   }
   // Kebijakan pool: tentukan waktu & urutan withdraw (mirror server.js).
   const jobs = deps.map((d) => ({ dep: d, eligibleAt: d.tDeposit + dMin + Math.floor(R() * (dMax - dMin + 1)) }));
@@ -52,7 +52,7 @@ function simulate({ n, dMin, dMax, kMin, sharedFunders, batchSize, slotSec, seed
       if (elig.length) {
         const pick = elig[Math.floor(R() * elig.length)];
         taken.add(pick);
-        events.push({ wTime: t, depId: pick.dep.id, funder: pick.dep.funder });
+        events.push({ wTime: t, depId: pick.dep.id, funder: pick.dep.funder, recip: pick.dep.recip });
       }
       t += slotSec;
     }
@@ -64,7 +64,7 @@ function simulate({ n, dMin, dMax, kMin, sharedFunders, batchSize, slotSec, seed
     for (let j = batch.length - 1; j > 0; j--) { const k = Math.floor(R() * (j + 1)); [batch[j], batch[k]] = [batch[k], batch[j]]; }
     jobs.splice(i, batch.length, ...batch);
   }
-  const events = jobs.map((j) => ({ wTime: j.eligibleAt, depId: j.dep.id, funder: j.dep.funder }));
+  const events = jobs.map((j) => ({ wTime: j.eligibleAt, depId: j.dep.id, funder: j.dep.funder, recip: j.dep.recip }));
   return { deps, events, dMid: (dMin + dMax) / 2, dMin };
 }
 
@@ -93,11 +93,17 @@ function analyze(sim, K) {
     spent.add(e.depId);
   }
   const n = events.length;
+  // Recipient-reuse link (TANPA stealth): fraksi withdraw yang alamat penerimanya
+  // dipakai >=2x — analis menggabungkannya jadi satu identitas dengan pasti.
+  const cnt = {};
+  for (const e of events) cnt[e.recip] = (cnt[e.recip] || 0) + 1;
+  const reuse = events.filter((e) => cnt[e.recip] > 1).length / n;
   return {
     fifo: hitFifo / n,
     timing: hitTiming / n,
     funding: fundingExp / n,
     random: hitRandom / n,
+    reuse,
     baseline: 1 / K,
     effK,
   };
@@ -109,7 +115,7 @@ console.log("Analyst harness — akurasi tebakan top-1 deposit↔withdraw (targe
 console.log("SIMULASI offline; klaim hanya 'terukur', bukan jaminan. " + RUNS + " run per konfigurasi.\n");
 for (const K of [2, 4, 8, 16, 32, 64]) {
   for (const [label, dMin, dMax, B, S] of [["1-3 jam, batch=1 (lama)", 3600, 10800, 1, 0], ["1-3 jam, batch=8 shuffle", 3600, 10800, 8, 0], ["1-3 jam, slot 10 mnt", 3600, 10800, 0, 600], ["1-3 menit (testing)", 60, 180, 1, 0]]) {
-    let a = { fifo: 0, timing: 0, funding: 0, random: 0, effK: 0 };
+    let a = { fifo: 0, timing: 0, funding: 0, random: 0, effK: 0, reuse: 0 };
     for (let r = 0; r < RUNS; r++) {
       // sharedFunders=ceil(K/4): skenario BURUK (funder berbagi) agar funding graph terlihat
       const sim = simulate({ n: K, dMin, dMax, kMin: Math.min(K, 10), sharedFunders: Math.ceil(K / 4), batchSize: B, slotSec: S, seed: r * 7919 + K });
@@ -118,7 +124,7 @@ for (const K of [2, 4, 8, 16, 32, 64]) {
     }
     const lift = (x) => (x / (1 / K)).toFixed(1) + "x";
     console.log(
-      `K=${String(K).padStart(2)} ${label.padEnd(26)} 1/K=${fmt(1 / K).padStart(6)} effK=${a.effK.toFixed(1).padStart(5)} entropy=${Math.log2(Math.max(a.effK, 1)).toFixed(1).padStart(4)}b | fifo=${fmt(a.fifo).padStart(6)}(${lift(a.fifo)}) timing=${fmt(a.timing).padStart(6)}(${lift(a.timing)}) funding=${fmt(a.funding).padStart(6)} random=${fmt(a.random).padStart(6)}`
+      `K=${String(K).padStart(2)} ${label.padEnd(26)} 1/K=${fmt(1 / K).padStart(6)} effK=${a.effK.toFixed(1).padStart(5)} entropy=${Math.log2(Math.max(a.effK, 1)).toFixed(1).padStart(4)}b | fifo=${fmt(a.fifo).padStart(6)}(${lift(a.fifo)}) timing=${fmt(a.timing).padStart(6)}(${lift(a.timing)}) funding=${fmt(a.funding).padStart(6)} reuse=${fmt(a.reuse).padStart(6)} random=${fmt(a.random).padStart(6)}`
     );
   }
   console.log("");
@@ -136,6 +142,10 @@ Interpretasi (untuk dilaporkan apa adanya):
   keluar dibatasi 1 withdraw/slot (throughput terjadwal, cocok dengan worker pool).
 - delay pendek (menit) memangkas effK (deposit belum sempat menumpuk) sehingga semua
   heuristik naik jauh di atas 1/K — harga throughput; default produksi = jam.
+- reuse = fraksi withdraw yang alamat penerimanya terpakai >=2x (sim: penerima dari
+  pool kecil = perilaku reuse umum). Dengan STEALTH address (1 alamat per kiriman,
+  sRFC-0042) reuse TEPAT 0% — reuse-link putus total; tanpa stealth, puluhan persen
+  withdraw tergabung pasti ke satu identitas penerima.
 - funding > 1/K = graf pendanaan BOCOR INDEPENDEN dari delay dan batch: hanya hilang
   dengan wallet segar yang tidak didanai funder yang sama. Batas desain, UI sudah
   menyatakannya.
