@@ -4,6 +4,10 @@ let phantomPk = null;
 let KEYPAD_PK = "";
 let BROWSER_KP = null;
 let RPC = null;             // dari /api/status (local/devnet)
+let NOTE_LAMPORTS = 1_000_000_000; // dari /api/status
+let FEE_LAMPORTS = 10_000_000;     // dari /api/status
+let WD_RANGE = [60, 180];          // rentang delay withdraw (detik)
+let IS_DEMO = false;
 
 const $ = (id) => document.getElementById(id);
 const hexToBytes = (hex) => new Uint8Array(hex.match(/.{1,2}/g).map((b) => parseInt(b, 16)));
@@ -27,13 +31,16 @@ async function refreshStatus() {
   $("poolPda").textContent = s.poolPda;
   $("relayerPk").textContent = s.relayer;
   $("relayerBal").textContent = s.relayerBalance;
-  // MODE DEMO PUBLIK: Kirim Privat & withdraw dimatikan server-side — tunjukkan jelas.
-  if (s.demo) {
-    const bp = $("btnPrivateSend");
-    bp.disabled = true;
-    bp.textContent = "🔒 Kirim Privat (nonaktif di demo)";
-    $("psResult").textContent = "MODE DEMO PUBLIK — yang bisa dicoba: buat Browser Wallet, deposit 1 note dari wallet-mu sendiri (Panel lanjutan → Deposit wallet aktif), attack lab, analyst report. Kirim Privat & withdraw dimatikan: proving key hanya ada di PC pemilik, dan TIDAK ADA wallet server di balik demo ini.";
+  if (s.noteLamports) NOTE_LAMPORTS = s.noteLamports;
+  if (s.feeLamports != null) FEE_LAMPORTS = s.feeLamports;
+  if (s.withdrawDelaySec) WD_RANGE = s.withdrawDelaySec;
+  IS_DEMO = !!s.demo;
+  // MODE DEMO PUBLIK: deposit SUNGGUHAN (devnet), withdraw = SIMULASI berlabel jelas
+  // (proving key hanya ada di PC pemilik). Tidak ada wallet bernilai di balik demo.
+  if (IS_DEMO) {
+    $("btnPrivateSend").textContent = "🔒 Kirim Privat (demo: withdraw disimulasikan)";
   }
+  updatePreview();
   return s;
 }
 
@@ -165,11 +172,20 @@ async function sendPlain(to, amount) {
   return signAndSend(ixs);
 }
 
-// ---------- withdraw (relayer = fee payer, server-side) ----------
-async function withdrawRelayer(noteIdx, recipient) {
-  const r = await api("/api/withdraw", { noteIndex: noteIdx, recipient, mode: "relayer" }, "POST");
-  if (!r.ok) throw new Error("withdraw ditolak on-chain" + (r.errorCode ? ": " + r.errorCode : ""));
-  return r.sig;
+// ---------- withdraw terjadwal (one-click): delay acak + polling status ----------
+async function scheduleWithdraw(noteIdx, recipient, delaySec) {
+  const r = await api("/api/withdraw", { noteIndex: noteIdx, recipient, delaySec }, "POST");
+  if (!r.ok) throw new Error("jadwal withdraw ditolak" + (r.error ? ": " + r.error : ""));
+  return r;
+}
+async function pollWithdraw(jobId) {
+  for (;;) {
+    const r = await api(`/api/withdraw/status?jobId=${jobId}`);
+    if (!r.ok) throw new Error(r.error || "status withdraw gagal");
+    const j = r.job;
+    if (j.status === "done" || j.status === "simulated" || j.status === "error") return j;
+    await sleepSec(5);
+  }
 }
 
 // ---------- anonymity set (K) — transparan ke pengguna ----------
@@ -210,34 +226,66 @@ function shuffleArr(v) {
 const sleepSec = (s) => new Promise((r) => setTimeout(r, s * 1000));
 const randBetween = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
-async function privateSend(recipient, amount, useJitter) {
+async function privateSend(recipient, solAmount, useJitter) {
   const log = (s) => { $("psResult").textContent = s; };
   // sanity: self-send merusak privasi (link A→A tetap terbaca sebagai milikmu)
   if (recipient === activePk()) throw new Error("wallet B = wallet pengirim — tidak ada privasi. Pakai address lain (🎲).");
+  const n = Math.floor(solAmount * 1e9 / NOTE_LAMPORTS);
+  if (n < 1) throw new Error("jumlah di bawah 1 note");
   const indexes = [];
-  for (let k = 0; k < amount; k++) {
+  for (let k = 0; k < n; k++) {
     const r = await api("/api/note/new", {}, "POST");
     if (!r.ok) throw new Error("note baru gagal: " + (r.out || ""));
     indexes.push(r.index);
   }
-  log(`✓ ${amount} note dibuat. Deposit ${amount} × 1 SOL dari wallet-mu…`);
-  for (let k = 0; k < amount; k++) {
-    log(`deposit ${k + 1}/${amount}…`);
+  log(`✓ ${n} note dibuat. Deposit ${n} × ${fmtSol(NOTE_LAMPORTS)} SOL dari wallet-mu…`);
+  for (let k = 0; k < n; k++) {
+    log(`deposit ${k + 1}/${n}… (approve di wallet-mu)`);
     const sig = await depositNote(indexes[k]);
-    log(`✓ deposit ${k + 1}/${amount}: ${sig}`);
-    if (useJitter && k < amount - 1) { const d = randBetween(5, 20); log(`jitter ${d}s (pola waktu acak)…`); await sleepSec(d); }
+    log(`✓ deposit ${k + 1}/${n}: ${sig}`);
+    if (useJitter && k < n - 1) { const d = randBetween(5, 20); log(`jitter ${d}s (pola waktu acak)…`); await sleepSec(d); }
   }
   await api("/api/sync", {}, "POST");
   const order = shuffleArr([...indexes]);
-  const sigs = [];
-  for (let k = 0; k < amount; k++) {
-    log(`withdraw ${k + 1}/${amount} via relayer (proving lokal ~5 dtk)…`);
-    const sig = await withdrawRelayer(order[k], recipient);
-    sigs.push(sig);
-    log(`✓ withdraw ${k + 1}/${amount}: ${sig}`);
-    if (useJitter && k < amount - 1) { const d = randBetween(10, 45); log(`jitter ${d}s (pola waktu acak)…`); await sleepSec(d); }
+  const jobs = [];
+  for (let k = 0; k < n; k++) {
+    const d = randBetween(WD_RANGE[0], WD_RANGE[1]) + k * randBetween(15, 45);
+    const r = await scheduleWithdraw(order[k], recipient, d);
+    jobs.push({ jobId: r.jobId, etaSec: r.etaSec, simulated: !!r.simulated });
+    log(`✓ withdraw ${k + 1}/${n} terjadwal: mulai dalam ~${r.etaSec}s (jeda acak = privasi waktu)${r.simulated ? " [SIMULASI di demo]" : ""}…`);
   }
-  return sigs;
+  const results = [];
+  for (let k = 0; k < jobs.length; k++) {
+    log(`menunggu withdraw ${k + 1}/${n} (antrean tertunda + proving)…`);
+    const j = await pollWithdraw(jobs[k].jobId);
+    results.push(j);
+    if (j.status === "error") throw new Error("withdraw ditolak on-chain" + (j.errorCode ? ": " + j.errorCode : "") + (j.error ? " — " + j.error.slice(0, 160) : ""));
+  }
+  return results;
+}
+
+const fmtSol = (lam) => (lam / 1e9).toFixed(9).replace(/\.?0+$/, "");
+
+// ---------- preview satu-klik: pembulatan, fee, jumlah PERSIS yang diterima B ----------
+function updatePreview() {
+  const el = $("psPreview");
+  if (!el) return;
+  const raw = parseFloat($("psAmount").value || "0");
+  const recipient = $("psRecipient") ? $("psRecipient").value.trim() : "";
+  if (!(raw > 0)) { el.innerHTML = `<span class="warn">Masukkan jumlah dalam SOL. Program ini berdenominasi tetap: 1 note = ${fmtSol(NOTE_LAMPORTS)} SOL.</span>`; return; }
+  const n = Math.floor(raw * 1e9 / NOTE_LAMPORTS);
+  if (n < 1) { el.innerHTML = `<span class="bad">Di bawah 1 note (${fmtSol(NOTE_LAMPORTS)} SOL) — tidak bisa dikirim. Denominasi tetap: program immutable, tanpa kembalian.</span>`; return; }
+  const gross = n * NOTE_LAMPORTS;
+  const fee = n * FEE_LAMPORTS;
+  const net = n * (NOTE_LAMPORTS - FEE_LAMPORTS);
+  const dust = Math.round(raw * 1e9) - gross;
+  const dustTxt = dust > 0 ? `<div class="warn">⚠ ${fmtSol(dust)} SOL tidak terkirim (dibulatkan ke kelipatan note; TIDAK dipotong dari saldomu).</div>` : "";
+  const demoTxt = IS_DEMO ? `<div class="warn">MODE DEMO: deposit benar-benar terjadi (devnet), langkah withdraw <b>DISIMULASIKAN</b> dan diberi label jelas — proving key hanya ada di PC pemilik. Note dibuat di server demo: anggap devnet SOL-nya hilang, jangan pakai untuk apa pun yang berharga.</div>` : "";
+  el.innerHTML = `<div class="ok">✓ ${n} note × ${fmtSol(NOTE_LAMPORTS)} SOL = ${fmtSol(gross)} SOL dideposit dari wallet-mu</div>
+    <div>Fee relayer: −${fmtSol(fee)} SOL (dipotong otomatis dari jumlah kirim)</div>
+    <div class="ok" style="font-size:15px"><b>Wallet B menerima PERSIS ${fmtSol(net)} SOL</b>${recipient ? " → " + recipient.slice(0, 12) + "…" : ""}</div>
+    ${dustTxt}${demoTxt}
+    <div class="hint">Withdraw dijadwalkan dengan jeda acak ~${WD_RANGE[0]}–${WD_RANGE[1]}s per note (privasi waktu).</div>`;
 }
 
 // ---------- kontrol positif: 1 deposit langsung dari wallet aktif ----------
@@ -294,18 +342,24 @@ $("btnFreshRecip").onclick = () => {
 };
 $("btnPrivateSend").onclick = async () => {
   const recipient = $("psRecipient").value.trim();
-  const amount = parseInt($("psAmount").value || "1");
+  const amount = parseFloat($("psAmount").value || "0");
   if (!recipient) { alert("isi address wallet B"); return; }
-  if (!(amount >= 1)) { alert("jumlah minimal 1 SOL"); return; }
+  if (!(amount > 0)) { alert("jumlah minimal 1 note"); return; }
   if (!walletType) { alert("connect wallet dulu"); return; }
   const btn = $("btnPrivateSend");
   btn.disabled = true;
   try {
     const useJitter = $("psJitter") ? $("psJitter").checked : true;
-    const sigs = await privateSend(recipient, amount, useJitter);
-    const links = sigs.map((s) => `<div class="mono"><a href="https://solscan.io/tx/${s}${RPC.includes("devnet") ? "?cluster=devnet" : ""}" target="_blank">${s.slice(0, 24)}…</a></div>`).join("");
-    $("psResult").innerHTML = `<span class="ok">✓ PRIVATE SEND ${amount} SOL SELESAI → ${recipient}</span><br>${links}
-      <div class="hint">🔑 Note tersimpan server lokal — bukti kepemilikan. Solscan: deposit dan withdraw TIDAK saling terhubung.</div>`;
+    const results = await privateSend(recipient, amount, useJitter);
+    const n = results.length;
+    const net = fmtSol(n * (NOTE_LAMPORTS - FEE_LAMPORTS));
+    const rows = results.map((j) => {
+      if (j.status === "simulated") return `<div class="warn">⚠ SIMULASI — ${j.note || "withdraw tidak benar-benar terjadi di demo publik"}</div>`;
+      return `<div class="mono"><a href="https://solscan.io/tx/${j.sig}${RPC.includes("devnet") ? "?cluster=devnet" : ""}" target="_blank">${(j.sig || "").slice(0, 24)}…</a></div>`;
+    }).join("");
+    const anySim = results.some((j) => j.status === "simulated");
+    $("psResult").innerHTML = `<span class="${anySim ? "warn" : "ok"}">${anySim ? "⚠ ALUR SELESAI — deposit NYATA, withdraw DISIMULASIKAN" : `✓ PRIVATE SEND SELESAI → B menerima ${net} SOL`}</span><br>${rows}
+      <div class="hint">🔑 Note tersimpan ${IS_DEMO ? "di server demo (sementara)" : "lokal"} — bukti kepemilikan. Solscan: deposit dan withdraw TIDAK saling terhubung.</div>`;
     refreshNotes();
   } catch (e) {
     $("psResult").innerHTML = `<span class="bad">✗ ${e.message || e}</span>`;
@@ -313,6 +367,8 @@ $("btnPrivateSend").onclick = async () => {
     btn.disabled = false;
   }
 };
+$("psAmount").oninput = updatePreview;
+$("psRecipient").oninput = updatePreview;
 $("btnNewNote").onclick = async () => {
   const r = await api("/api/note/new", {}, "POST");
   if (r.ok) { await refreshNotes(); $("depNote").value = r.index; }
