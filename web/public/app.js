@@ -178,11 +178,12 @@ async function scheduleWithdraw(noteIdx, recipient, delaySec) {
   if (!r.ok) throw new Error("jadwal withdraw ditolak" + (r.error ? ": " + r.error : ""));
   return r;
 }
-async function pollWithdraw(jobId) {
+async function pollWithdraw(jobId, onTick) {
   for (;;) {
     const r = await api(`/api/withdraw/status?jobId=${jobId}`);
     if (!r.ok) throw new Error(r.error || "status withdraw gagal");
     const j = r.job;
+    if (onTick) onTick(j, r.queue);
     if (j.status === "done" || j.status === "simulated" || j.status === "error") return j;
     await sleepSec(5);
   }
@@ -256,8 +257,13 @@ async function privateSend(recipient, solAmount, useJitter) {
   }
   const results = [];
   for (let k = 0; k < jobs.length; k++) {
-    log(`menunggu withdraw ${k + 1}/${n} (antrean tertunda + proving)…`);
-    const j = await pollWithdraw(jobs[k].jobId);
+    log(`menunggu withdraw ${k + 1}/${n}…`);
+    const j = await pollWithdraw(jobs[k].jobId, (jj, q) => {
+      const st = jj.status === "awaiting-k" ? `DITAHAN — anonymity set belum cukup (K=${jj.k ?? "?"}/${jj.kMin ?? "?"})`
+        : jj.status === "running" ? "proving lokal + broadcast…"
+        : `delay privasi tersisa ~${q ? q.etaRemainingSec : "?"}s${q && q.eligibleAhead ? ` · ${q.eligibleAhead} job lain eligible (${q.running}/${q.workers} worker sibuk)` : ""}`;
+      log(`withdraw ${k + 1}/${n}: ${st}`);
+    });
     results.push(j);
     if (j.status === "error") throw new Error("withdraw ditolak on-chain" + (j.errorCode ? ": " + j.errorCode : "") + (j.error ? " — " + j.error.slice(0, 160) : ""));
   }
@@ -265,6 +271,7 @@ async function privateSend(recipient, solAmount, useJitter) {
 }
 
 const fmtSol = (lam) => (lam / 1e9).toFixed(9).replace(/\.?0+$/, "");
+const fmtDelay = () => WD_RANGE[0] >= 3600 ? `~${Math.round(WD_RANGE[0] / 3600)}–${Math.round(WD_RANGE[1] / 3600)} jam` : `~${WD_RANGE[0]}–${WD_RANGE[1]}s`;
 
 // ---------- preview satu-klik: pembulatan, fee, jumlah PERSIS yang diterima B ----------
 function updatePreview() {
@@ -285,7 +292,7 @@ function updatePreview() {
     <div>Fee relayer: −${fmtSol(fee)} SOL (dipotong otomatis dari jumlah kirim)</div>
     <div class="ok" style="font-size:15px"><b>Wallet B menerima PERSIS ${fmtSol(net)} SOL</b>${recipient ? " → " + recipient.slice(0, 12) + "…" : ""}</div>
     ${dustTxt}${demoTxt}
-    <div class="hint">Withdraw dijadwalkan dengan jeda acak ~${WD_RANGE[0]}–${WD_RANGE[1]}s per note (privasi waktu).</div>`;
+    <div class="hint">Withdraw dijadwalkan dengan jeda acak ${fmtDelay()} per note (privasi waktu), dieksekusi paralel oleh worker pool dalam urutan ACAK (bukan FIFO vs deposit), fee seragam agar output identik.</div>`;
 }
 
 // ---------- kontrol positif: 1 deposit langsung dari wallet aktif ----------
