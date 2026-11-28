@@ -27,6 +27,13 @@ async function refreshStatus() {
   $("poolPda").textContent = s.poolPda;
   $("relayerPk").textContent = s.relayer;
   $("relayerBal").textContent = s.relayerBalance;
+  // MODE DEMO PUBLIK: Kirim Privat & withdraw dimatikan server-side — tunjukkan jelas.
+  if (s.demo) {
+    const bp = $("btnPrivateSend");
+    bp.disabled = true;
+    bp.textContent = "🔒 Kirim Privat (nonaktif di demo)";
+    $("psResult").textContent = "MODE DEMO PUBLIK — yang bisa dicoba: buat Browser Wallet, deposit 1 note dari wallet-mu sendiri (Panel lanjutan → Deposit wallet aktif), attack lab, analyst report. Kirim Privat & withdraw dimatikan: proving key hanya ada di PC pemilik, dan TIDAK ADA wallet server di balik demo ini.";
+  }
   return s;
 }
 
@@ -106,7 +113,9 @@ async function signAndSend(instructions) {
     const payer = new solanaWeb3.PublicKey(phantomPk);
     const tx = new solanaWeb3.Transaction({ feePayer: payer, recentBlockhash: bh.blockhash });
     for (const ix of instructions) tx.add(ix);
-    const { signature } = await window.phantom.solana.signAndSendTransaction(tx, [conn]);
+    // FIX v9: argumen kedua [conn] BUKAN API Phantom — Phantom menolak dengan
+    // "Missing or invalid parameters" sebelum popup tanda tangan muncul.
+    const { signature } = await window.phantom.solana.signAndSendTransaction(tx);
     await conn.confirmTransaction(signature, "confirmed");
     return signature;
   }
@@ -121,6 +130,11 @@ async function depositServer(noteIdx) {
 }
 
 // ---------- deposit helper (signer = wallet aktif) ----------
+// FIX v8: JANGAN tambahkan SystemProgram.transfer manual — program on-chain
+// SUDAH melakukan CPI transfer 1 SOL di dalam instruksi deposit (lib.rs).
+// Versi lama mengirim transfer + instruksi = wallet terdebit 2 SOL untuk 1 note;
+// 1 SOL tersangkut di vault tanpa commitment (tidak bisa di-withdraw siapa pun).
+// Terbukti di devnet 2026-11-28: tx 3kn9SNVmW… mendebit 2.000005 SOL, 1 leaf.
 async function depositNote(noteIdx) {
   const prep = await api("/api/deposit/prep", { noteIndex: noteIdx }, "POST");
   if (!prep.commitment) throw new Error(prep.error || "commitment belum tersimpan");
@@ -131,7 +145,6 @@ async function depositNote(noteIdx) {
   const data = new Uint8Array(8 + 32);
   data.set(disc, 0); data.set(hexToBytes(prep.commitment), 8);
   const ixs = [
-    solanaWeb3.SystemProgram.transfer({ fromPubkey: payerPk, toPubkey: pool, lamports: 1_000_000_000 }),
     new solanaWeb3.TransactionInstruction({
       programId: prog,
       keys: [
@@ -159,6 +172,30 @@ async function withdrawRelayer(noteIdx, recipient) {
   return r.sig;
 }
 
+// ---------- anonymity set (K) — transparan ke pengguna ----------
+// K = note hidup yang BELUM di-withdraw = (deposit pernah = pool.next_index)
+// dikurangi (jumlah PDA nullifier = note terpakai). Withdraw-mu menyamar di
+// antara K note itu: K kecil → mudah ditebak. Ditampilkan apa adanya.
+async function refreshAnonSet() {
+  try {
+    const s = await api("/api/status");
+    const conn = new solanaWeb3.Connection(RPC, "confirmed");
+    const prog = new solanaWeb3.PublicKey(s.programId);
+    const pool = new solanaWeb3.PublicKey(s.poolPda);
+    const acc = await conn.getAccountInfo(pool);
+    const nextIndex = Number(acc.data.readBigUInt64LE(9));
+    const nullifiers = await conn.getProgramAccounts(prog, { filters: [{ dataSize: 41 }] });
+    const k = nextIndex - nullifiers.length;
+    const el = $("anonSet");
+    if (el) {
+      el.textContent = `anonymity set: K = ${k} note hidup (${nextIndex} deposit, ${nullifiers.length} terpakai)`;
+      el.className = "hint " + (k < 5 ? "bad" : k < 20 ? "warn" : "ok");
+      if (k < 5) el.textContent += " — KECIL: withdraw sekarang mudah dikaitkan. Tambah deposit / tunggu pool ramai.";
+    }
+    return k;
+  } catch { return null; }
+}
+
 // ---------- PRIVATE SEND orkestrasi ----------
 function shuffleArr(v) {
   for (let i = v.length - 1; i > 0; i--) {
@@ -170,8 +207,13 @@ function shuffleArr(v) {
   return v;
 }
 
-async function privateSend(recipient, amount) {
+const sleepSec = (s) => new Promise((r) => setTimeout(r, s * 1000));
+const randBetween = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+
+async function privateSend(recipient, amount, useJitter) {
   const log = (s) => { $("psResult").textContent = s; };
+  // sanity: self-send merusak privasi (link A→A tetap terbaca sebagai milikmu)
+  if (recipient === activePk()) throw new Error("wallet B = wallet pengirim — tidak ada privasi. Pakai address lain (🎲).");
   const indexes = [];
   for (let k = 0; k < amount; k++) {
     const r = await api("/api/note/new", {}, "POST");
@@ -183,6 +225,7 @@ async function privateSend(recipient, amount) {
     log(`deposit ${k + 1}/${amount}…`);
     const sig = await depositNote(indexes[k]);
     log(`✓ deposit ${k + 1}/${amount}: ${sig}`);
+    if (useJitter && k < amount - 1) { const d = randBetween(5, 20); log(`jitter ${d}s (pola waktu acak)…`); await sleepSec(d); }
   }
   await api("/api/sync", {}, "POST");
   const order = shuffleArr([...indexes]);
@@ -192,6 +235,7 @@ async function privateSend(recipient, amount) {
     const sig = await withdrawRelayer(order[k], recipient);
     sigs.push(sig);
     log(`✓ withdraw ${k + 1}/${amount}: ${sig}`);
+    if (useJitter && k < amount - 1) { const d = randBetween(10, 45); log(`jitter ${d}s (pola waktu acak)…`); await sleepSec(d); }
   }
   return sigs;
 }
@@ -257,7 +301,8 @@ $("btnPrivateSend").onclick = async () => {
   const btn = $("btnPrivateSend");
   btn.disabled = true;
   try {
-    const sigs = await privateSend(recipient, amount);
+    const useJitter = $("psJitter") ? $("psJitter").checked : true;
+    const sigs = await privateSend(recipient, amount, useJitter);
     const links = sigs.map((s) => `<div class="mono"><a href="https://solscan.io/tx/${s}${RPC.includes("devnet") ? "?cluster=devnet" : ""}" target="_blank">${s.slice(0, 24)}…</a></div>`).join("");
     $("psResult").innerHTML = `<span class="ok">✓ PRIVATE SEND ${amount} SOL SELESAI → ${recipient}</span><br>${links}
       <div class="hint">🔑 Note tersimpan server lokal — bukti kepemilikan. Solscan: deposit dan withdraw TIDAK saling terhubung.</div>`;
@@ -319,9 +364,29 @@ $("btnVerdict").onclick = async () => {
 };
 
 // ---------- boot ----------
+// FIX v8: autoReconnect dipanggil di boot tapi TIDAK PERNAH didefinisikan di
+// kode asli — ReferenceError memutus seluruh boot (refreshNotes, K indicator,
+// dan restore wallet tidak pernah jalan). Definisi di bawah memulihkan sesi
+// wallet dari localStorage (browser) / reconnect Phantom bila masih trusted.
+async function autoReconnect() {
+  const st = loadWalletState();
+  if (!st || !st.type) return;
+  walletType = st.type;
+  if (walletType === "browser") BROWSER_KP = browserKeypair();
+  if (walletType === "phantom") {
+    try {
+      const r = await window.solana.connect({ onlyIfTrusted: true });
+      phantomPk = r.publicKey.toString();
+    } catch { walletType = null; }
+  }
+  if (!activePk()) { walletType = null; return; }
+  $("btnDisconnect").style.display = "";
+}
 (async () => {
   await refreshStatus();
   await autoReconnect();
   await refreshWallet();
   await refreshNotes();
+  await refreshAnonSet();
+  setInterval(refreshAnonSet, 60000);
 })();
