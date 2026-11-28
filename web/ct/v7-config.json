@@ -1,0 +1,1 @@
+{"profile":"uniform","relayers":3,"warmup_deposits":40,"total_deposits":146,"delay_steps_min":30,"delay_steps_max":70,"end_step":120,"funding":"independent: 25 funders, one single-recipient tx per depositor, funded just before deposit, random amount 10.9M-13.9M lamports","note":"SIMULATED TIME SCALE: step ~3s"}
