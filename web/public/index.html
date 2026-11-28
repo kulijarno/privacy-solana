@@ -81,7 +81,7 @@ summary { cursor: pointer; color: var(--muted); font-size: 12px; }
     <button id="btnPrivateSend" class="primary" style="font-size:16px">🔒 Kirim Privat</button>
   </div>
   <pre id="psResult">Isi wallet B + jumlah SOL, lalu satu klik. Sisanya otomatis: note dibuat, dideposit, withdraw dijadwalkan dengan jeda acak, fee dipotong dari jumlah kirim.</pre>
-  <div class="hint">Jujur: deposit terlihat dari wallet-mu (publik); link deposit→penerima yang diputus ZK. Sisa jejak: pola waktu & K kecil. Denominasi tetap 1 SOL/note, tanpa kembalian. Privasi = unlinkability, bukan invisibility.</div>
+  <div class="hint">Jujur: deposit terlihat dari wallet-mu (publik); link deposit→penerima yang diputus ZK. Sisa jejak: pola waktu & K kecil — withdraw kini delay acak (default jam, dapat diatur untuk testing devnet), fee seragam, urutan acak non-FIFO, dan digate K minimum. Denominasi tetap 1 SOL/note, tanpa kembalian. Privasi = unlinkability, bukan invisibility. Terukur via harness analis di repo — tidak ada klaim 100%.</div>
 </div>
 
 <details>
@@ -97,7 +97,7 @@ summary { cursor: pointer; color: var(--muted); font-size: 12px; }
     <div class="row"><span id="validatorPill" class="pill">validator…</span></div>
     <label style="margin:0"><input id="psJitter" type="checkbox" checked style="width:auto"> jeda acak antar-tx (privasi waktu lebih baik, sedikit lebih lambat) — default aktif</label>
     <div class="hint">Wallet Browser = keypair asli di browser-mu (persisten). Phantom: butuh browser utama + set network devnet.</div>
-    <div class="hint">Versi lengkap soal jejak: deposit-mu TERLIHAT berasal dari wallet-mu (itu publik). Yang diputus kriptografi adalah link deposit → penerima B: withdraw keluar via relayer dengan bukti ZK, tanpa membuka note mana yang dibelanjakan. Sisa kebocoran: pola waktu (diredam jeda acak, tapi rentang pendek tetap bisa dikorelasikan) & ukuran anonymity set (K di panel utama) — K kecil = mudah ditebak. Denominasi tetap 1 SOL per note: jumlah dibulatkan ke bawah ke kelipatan note, tanpa kembalian. Privasi = unlinkability, bukan invisibility.</div>
+    <div class="hint">Versi lengkap soal jejak: deposit-mu TERLIHAT berasal dari wallet-mu (itu publik). Yang diputus kriptografi adalah link deposit → penerima B: withdraw keluar via relayer dengan bukti ZK, tanpa membuka note mana yang dibelanjakan. Kebocoran yang tersisa dan yang sudah dihardening: (1) pola waktu — withdraw menunggu delay acak (default rentang jam; lit.: delay pendek rentan korelasi), (2) urutan — dieksekusi ACAK di antara yang eligible, bukan FIFO terhadap deposit, (3) jumlah/fee — fee seragam untuk semua withdraw sehingga output identik, (4) K kecil = mudah ditebak — ada gate K minimum yang menahan withdraw sampai anonymity set cukup, (5) funding graph — deposit dari wallet yang didanai funder yang sama tetap bisa digabungkan analis: pakai wallet segar per deposit, (6) RPC melihat IP. Denominasi tetap 1 SOL per note: jumlah dibulatkan ke bawah ke kelipatan note, tanpa kembalian. Privasi = unlinkability, bukan invisibility. Semua klaim diukur (harness analis, akurasi tebakan vs 1/K), tidak ada janji 100% tak-terlacak.</div>
   </div>
   <div class="panel">
     <h2>Kirim SOL biasa (⚠ terlacak 100%)</h2>
