@@ -150,6 +150,12 @@ const WD_MAX = parseInt(process.env.WITHDRAW_DELAY_MAX_SEC || (FAST_QUEUE ? "180
 // Throughput: worker pool PARALEL (cap env). Delay privasi terpisah dari proving —
 // antrean tidak serial: banyak pengguna tidak menumpuk menunggu proving satu-satu.
 const WORKERS = Math.max(1, parseInt(process.env.PROVE_WORKERS || "3", 10));
+// MODE SLOT (mixnet-style, TERUKUR di analyst-harness.js): eksekusi 1 job acak eligible
+// per interval tetap. Waktu withdraw membawa nol info per-job (rate konstan) — delay iid
+// + eksekusi segera terukur MENJAGA urutan deposit (fifo lift ~13x di K=64). 0 = nonaktif.
+const SLOT_SEC = parseInt(process.env.WITHDRAW_SLOT_SEC || "0", 10);
+let LAST_FIRE_AT = 0;
+let PUMPING = false;
 // Gate efektif-K: withdraw DITAHAN sampai anonymity set >= K_MIN (0 = nonaktif;
 // produksi disarankan 10+). Fee SERAGAM untuk semua withdraw (output identik).
 const K_MIN = parseInt(process.env.POOL_K_MIN || "0", 10);
@@ -211,23 +217,31 @@ async function runWithdrawJob(j) {
   }
 }
 // Pompa antrean: syarat eksekusi = delay privasi SUDAH lewat DAN K >= K_MIN.
-// Di antara job yang eligible, worker memilih ACAK (bukan FIFO vs urutan deposit).
+// Mode slot: maksimal 1 job per slot; pilihan ACAK di antara yang eligible.
+// Mode non-slot: worker memilih ACAK (bukan FIFO vs urutan deposit).
 async function pumpQueue() {
-  if (RUNNING >= WORKERS) return;
-  const cands = [...WQ.values()].filter((j) => (j.status === "scheduled" || j.status === "awaiting-k") && Date.now() - j.createdAt >= j.etaSec * 1000);
+  if (PUMPING || RUNNING >= WORKERS) return;
+  const now = Date.now();
+  if (SLOT_SEC > 0 && LAST_FIRE_AT && now - LAST_FIRE_AT < SLOT_SEC * 1000) return;
+  const cands = [...WQ.values()].filter((j) => (j.status === "scheduled" || j.status === "awaiting-k") && now - j.createdAt >= j.etaSec * 1000);
   if (!cands.length) return;
-  const j = cands[Math.floor(Math.random() * cands.length)];
-  if (K_MIN > 0) {
-    const k = await fetchK();
-    if (k == null || k < K_MIN) { j.status = "awaiting-k"; j.k = k; j.kMin = K_MIN; return; }
-  }
-  RUNNING++;
-  runWithdrawJob(j).finally(() => { RUNNING--; setTimeout(pumpQueue, 500); });
+  PUMPING = true; // kunci: cek-rate → pilih → set LAST_FIRE_AT atomik thd pompa lain
+  try {
+    const j = cands[Math.floor(Math.random() * cands.length)];
+    if (K_MIN > 0) {
+      const k = await fetchK();
+      if (k == null || k < K_MIN) { j.status = "awaiting-k"; j.k = k; j.kMin = K_MIN; return; }
+    }
+    LAST_FIRE_AT = Date.now(); // rate konstan: minimal SLOT_SEC antar withdraw saat ada backlog
+    RUNNING++;
+    runWithdrawJob(j).finally(() => { RUNNING--; setTimeout(pumpQueue, 500); });
+  } finally { PUMPING = false; }
 }
 setInterval(pumpQueue, 5000).unref();
 function queueInfo(j) {
   const eligibleAhead = [...WQ.values()].filter((o) => o.id !== j.id && (o.status === "scheduled" || o.status === "awaiting-k") && Date.now() - o.createdAt >= o.etaSec * 1000).length;
   return { workers: WORKERS, running: RUNNING, kMin: K_MIN, k: K_CACHE.k, delayRangeSec: [WD_MIN, WD_MAX], eligibleAhead,
+    slotSec: SLOT_SEC, nextSlotInSec: SLOT_SEC > 0 && LAST_FIRE_AT ? Math.max(0, Math.ceil((LAST_FIRE_AT + SLOT_SEC * 1000 - Date.now()) / 1000)) : 0,
     etaRemainingSec: Math.max(0, Math.ceil((j.createdAt + j.etaSec * 1000 - Date.now()) / 1000)),
     etaProveSec: Math.ceil((eligibleAhead + 1) / WORKERS) * PROVE_EST };
 }
