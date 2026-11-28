@@ -261,7 +261,7 @@ async function privateSend(recipient, solAmount, useJitter) {
     const j = await pollWithdraw(jobs[k].jobId, (jj, q) => {
       const st = jj.status === "awaiting-k" ? `DITAHAN — anonymity set belum cukup (K=${jj.k ?? "?"}/${jj.kMin ?? "?"})`
         : jj.status === "running" ? "proving lokal + broadcast…"
-        : `delay privasi tersisa ~${q ? q.etaRemainingSec : "?"}s${q && q.eligibleAhead ? ` · ${q.eligibleAhead} job lain eligible (${q.running}/${q.workers} worker sibuk)` : ""}`;
+        : `delay privasi tersisa ~${q ? q.etaRemainingSec : "?"}s${q && q.slotSec ? ` · mode slot: 1 withdraw/${Math.round(q.slotSec / 60) || q.slotSec + "s"} mnt, slot berikutnya ~${q.nextSlotInSec}s` : ""}${q && q.eligibleAhead ? ` · ${q.eligibleAhead} job lain eligible (${q.running}/${q.workers} worker sibuk)` : ""}`;
       log(`withdraw ${k + 1}/${n}: ${st}`);
     });
     results.push(j);
