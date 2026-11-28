@@ -58,6 +58,16 @@ if (cmd === 'init') {
   const packed = Buffer.concat([Buffer.from(new Uint32Array([proof.length]).buffer), proof, pw]); const feeBuf = Buffer.alloc(8); feeBuf.writeBigUInt64LE(FEE);
   const data = Buffer.concat([disc('withdraw'), root, nh, rh, feeBuf, Buffer.from(new Uint32Array([packed.length]).buffer), packed]);
   const ix = new TransactionInstruction({ programId: PROG, data, keys: [{ pubkey: POOL, isSigner: false, isWritable: true }, { pubkey: nullPda, isSigner: false, isWritable: true }, { pubkey: RECIP, isSigner: false, isWritable: true }, { pubkey: relayer.publicKey, isSigner: true, isWritable: true }, { pubkey: SystemProgram.programId, isSigner: false, isWritable: false }] });
-  const sig = await sendAndConfirmTransaction(conn, new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 250000 + Math.floor(Math.random() * 150000) }), ix), [relayer], { commitment: 'confirmed' });
+  // DEFAULT is now 'uniform'; set WD_PROFILE=legacy for the old random-CU behavior.
+  // WD_PROFILE=uniform: every relayer uses IDENTICAL compute limit, priority fee, legacy tx, no durable nonce (anti-fingerprint).
+  // WD_PROFILE=hetero: per-relayer differing settings (what independent relayer software looks like) -- used only to measure the fingerprint.
+  // default (unset): previous behaviour (random CU limit).
+  const prof = process.env.WD_PROFILE || 'uniform'; const rIdx = Number(process.env.WD_RELAYER_IDX || 0);
+  const HET = [{ cu: 260000, price: 1000, v0: false }, { cu: 380000, price: 0, v0: true }, { cu: 300000, price: 50000, v0: false }];
+  const cfg = prof === 'uniform' ? { cu: 300000, price: 1000, v0: false } : prof === 'hetero' ? HET[rIdx % 3] : { cu: 250000 + Math.floor(Math.random() * 150000), price: 0, v0: false, nopri: true };
+  const ixs = [ComputeBudgetProgram.setComputeUnitLimit({ units: cfg.cu })]; if (!cfg.nopri) ixs.push(ComputeBudgetProgram.setComputeUnitPrice({ microLamports: cfg.price })); ixs.push(ix);
+  let sig;
+  if (cfg.v0) { const { TransactionMessage, VersionedTransaction } = await import('@solana/web3.js'); const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash(); const m = new TransactionMessage({ payerKey: relayer.publicKey, recentBlockhash: blockhash, instructions: ixs }).compileToV0Message(); const vt = new VersionedTransaction(m); vt.sign([relayer]); sig = await conn.sendTransaction(vt); await conn.confirmTransaction({ signature: sig, blockhash, lastValidBlockHeight }, 'confirmed'); }
+  else sig = await sendAndConfirmTransaction(conn, new Transaction().add(...ixs), [relayer], { commitment: 'confirmed' });
   console.log('withdraw leaf', LEAF, 'to', RECIP.toBase58(), 'relayer', relayer.publicKey.toBase58(), sig);
 }
