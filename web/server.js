@@ -135,6 +135,35 @@ function body(req) {
 // Tidak ada wallet bernilai nyata di balik mode ini.
 const DEMO_CODE = process.env.DEMO_CODE || "";
 const DEMO_BLOCKED = ["/api/airdrop", "/api/keypad/new", "/api/deposit/server", "/api/send", "/api/bw/new", "/api/bw/secret", "/api/bw/backup", "/api/privatesend"];
+// ---- one-click private send: fee + antrean withdraw tertunda ----
+// Fee relayer diambil dari jumlah kirim (penerima terima note − fee) — sudah
+// didukung on-chain (amount = DEPOSIT_LAMPORTS − fee); di sini fee di-set eksplisit
+// karena default CLI spc = 0.
+const NOTE_LAMPORTS = parseInt(process.env.POOL_NOTE_LAMPORTS || "1000000000", 10);
+const FEE_LAMPORTS = parseInt(process.env.POOL_FEE_LAMPORTS || "0", 10) || Math.min(Math.floor(NOTE_LAMPORTS / 100), 10_000_000); // default 1%, cap 0.01 SOL
+// Delay acak sebelum withdraw (privasi waktu — lit.: korelasi menit mudah dilacak).
+// Default 60–180 dtk agar bisa dites di devnet; untuk privasi nyata pakai menit–jam.
+const WD_MIN = parseInt(process.env.WITHDRAW_DELAY_MIN_SEC || "60", 10);
+const WD_MAX = parseInt(process.env.WITHDRAW_DELAY_MAX_SEC || "180", 10);
+const WQ = new Map(); let WQ_SEQ = 1;
+function runWithdrawJob(j) {
+  j.status = "running"; j.startedAt = Date.now();
+  if (DEMO_CODE) {
+    // DEMO PUBLIK: SIMULASI yang JELAS — tidak pernah withdraw sungguhan di sini.
+    j.status = "simulated";
+    j.note = "SIMULASI (demo publik): proving key hanya ada di PC pemilik. Jalankan website ini di PC (bash start-web-devnet.sh) — langkah ini benar-benar mengirim " + ((NOTE_LAMPORTS - j.fee) / 1e9) + " SOL ke wallet B di sana.";
+    return;
+  }
+  const r = spc(["--wallet", RELAYER, "--keystore", NOTES, "--rpc", RPC, "withdraw", "--note", String(j.noteIndex), "--recipient", j.recipient, "--fee", String(j.fee)]);
+  const out = r.stdout + r.stderr;
+  if (r.status === 0) {
+    j.status = "done";
+    j.sig = (out.match(/✓ withdraw: (\S+)/) || [])[1] || null;
+    const nn = notes(); if (nn[j.noteIndex]) { nn[j.noteIndex].recipient = j.recipient; saveNotes(nn); }
+  } else {
+    j.status = "error"; j.errorCode = (out.match(/Error Code: (\w+)/) || [])[1] || null; j.error = out.slice(-400);
+  }
+}
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   if (DEMO_CODE) {
@@ -150,7 +179,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/api/withdraw" && req.method === "POST") {
       const b0 = await body(req);
-      if (!b0.attack) return json(res, 403, { error: "withdraw sungguhan dinonaktifkan di demo publik — attack lab (negative tests) tetap bisa" });
+      // Demo publik: withdraw langsung diblok; withdraw TERJADWAL (one-click) jalan
+      // tapi dieksekusi sebagai SIMULASI berlabel jelas (lihat runWithdrawJob).
+      if (!b0.attack && !b0.delaySec && b0.delaySec !== 0) return json(res, 403, { error: "withdraw sungguhan dinonaktifkan di demo publik — attack lab (negative tests) tetap bisa" });
       req._demoBody = b0; // body sudah terkonsumsi — teruskan ke handler
     }
   }
@@ -188,6 +219,9 @@ const server = http.createServer(async (req, res) => {
         programId: PROGRAM_ID,
         poolPda: pda,
         demo: !!DEMO_CODE,
+        noteLamports: NOTE_LAMPORTS,
+        feeLamports: FEE_LAMPORTS,
+        withdrawDelaySec: [WD_MIN, WD_MAX],
         payer: readKeypairPub(PAYER),
         relayer: readKeypairPub(RELAYER),
         payerBalance: sol(["--url", RPC, "balance", readKeypairPub(PAYER)]).stdout.trim(),
@@ -262,6 +296,15 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === "/api/withdraw" && req.method === "POST") {
       const b = req._demoBody || await body(req);
+      // One-click: withdraw terjadwal (delay acak untuk privasi waktu). Serangan
+      // (attack lab) tetap dieksekusi langsung seperti semula.
+      if (!b.attack) {
+        const eta = Math.max(0, Math.min(3600, parseInt(b.delaySec ?? (WD_MIN + Math.floor(Math.random() * (WD_MAX - WD_MIN + 1))), 10)));
+        const j = { id: WQ_SEQ++, noteIndex: +b.noteIndex, recipient: b.recipient, fee: FEE_LAMPORTS, etaSec: eta, status: "scheduled", createdAt: Date.now(), demo: !!DEMO_CODE };
+        WQ.set(j.id, j);
+        setTimeout(() => runWithdrawJob(j), eta * 1000);
+        return json(res, 200, { ok: true, queued: true, jobId: j.id, etaSec: eta, feeLamports: j.fee, simulated: !!DEMO_CODE });
+      }
       const args = ["--wallet", b.mode === "self" ? PAYER : RELAYER, "--keystore", NOTES, "--rpc", RPC,
         "withdraw", "--note", String(b.noteIndex), "--recipient", b.recipient];
       if (b.attack === "corrupt_proof") args.push("--corrupt-proof");
@@ -277,6 +320,12 @@ const server = http.createServer(async (req, res) => {
         if (nn[b.noteIndex]) { nn[b.noteIndex].recipient = b.recipient; saveNotes(nn); }
       }
       return json(res, r.status === 0 ? 200 : 400, { ok: r.status === 0, sig, errorCode: code, out: out.slice(-900) });
+    }
+
+    if (url.pathname === "/api/withdraw/status" && req.method === "GET") {
+      const j = WQ.get(parseInt(url.searchParams.get("jobId") || "0", 10));
+      if (!j) return json(res, 404, { error: "job tidak ada" });
+      return json(res, 200, { ok: true, job: j });
     }
 
     if (url.pathname === "/api/bw/new" && req.method === "POST") {
