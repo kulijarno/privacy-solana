@@ -77,6 +77,15 @@ summary { cursor: pointer; color: var(--muted); font-size: 12px; }
   <input id="psAmount" type="number" min="0" step="0.01" value="1" style="min-width:110px"> <span class="hint" style="margin:0">SOL</span>
   <div id="psPreview" class="hint" style="margin-top:8px;border:1px solid #444;border-radius:8px;padding:8px"></div>
   <div id="anonSet" class="hint">anonymity set: memuat…</div>
+  <div class="hint" style="margin-top:6px;border:1px dashed #444;border-radius:8px;padding:8px">
+    🥷 Alamat sekali pakai (stealth, gaya sRFC-0042): wallet B berupa alamat baru per kiriman — reuse-link sisi penerima putus. Meta address-mu aman dibagikan; kunci meta TIDAK PERNAH keluar dari browser ini.
+    <div class="row" style="margin-top:6px">
+      <button id="btnStealthMeta" style="font-size:12px;padding:4px 10px">Buat meta address</button>
+      <button id="btnStealthAddr" style="font-size:12px;padding:4px 10px">Alamat sekali pakai → wallet B</button>
+      <button id="btnStealthRecover" style="font-size:12px;padding:4px 10px">Pulihkan kunci</button>
+    </div>
+    <div id="stealthOut" class="hint" style="margin-top:4px"></div>
+  </div>
   <div class="row" style="margin-top:10px">
     <button id="btnPrivateSend" class="primary" style="font-size:16px">🔒 Kirim Privat</button>
   </div>
