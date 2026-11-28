@@ -1,0 +1,102 @@
+{
+ "n": 112,
+ "mean_live_set": 56.3,
+ "min_live_set": 37,
+ "mean_public_candidates": 111.8,
+ "chance_vs_live": 0.018,
+ "chance_vs_public": 0.009,
+ "attacks": {
+  "random": {
+   "hits": 3,
+   "top1": 0.027,
+   "ci95": [
+    0.009,
+    0.076
+   ]
+  },
+  "fifo": {
+   "hits": 1,
+   "top1": 0.009,
+   "ci95": [
+    0.002,
+    0.049
+   ]
+  },
+  "lifo": {
+   "hits": 0,
+   "top1": 0,
+   "ci95": [
+    0,
+    0.033
+   ]
+  },
+  "nearest-expected-delay": {
+   "hits": 0,
+   "top1": 0,
+   "ci95": [
+    0,
+    0.033
+   ]
+  },
+  "policy-aware-window": {
+   "hits": 3,
+   "top1": 0.027,
+   "ci95": [
+    0.009,
+    0.076
+   ]
+  }
+ },
+ "policy_window_mean_size": 41,
+ "policy_window_expected_top1": 0.019,
+ "amount_distinct_values": 1,
+ "amount_value": 9000000,
+ "relayer_id": {
+  "distinct_field_signatures": 1,
+  "accuracy": 0.366,
+  "majority_baseline": 0.366,
+  "relayer_counts": {
+   "REL1": 41,
+   "REL3": 31,
+   "REL2": 40
+  }
+ },
+ "human_visible": {
+  "fee_payers": "3 distinct relayer fee payers (public)",
+  "depositor_funders": "see funding section",
+  "deposits_public": true,
+  "withdraw_to_recipient_public": true,
+  "rpc_ip": "not on chain; visible to RPC provider"
+ },
+ "baseline_direct": {
+  "n": 30,
+  "linked": 30,
+  "top1": 1,
+  "ci95": [
+   0.886,
+   1
+  ]
+ },
+ "funding": {
+  "depositors_with_funding_tx": 148,
+  "distinct_funders": 25,
+  "depositors_per_funder_mean": 5.9,
+  "depositors_per_funder_max": 8,
+  "multi_recipient_funding_txs": 0,
+  "distinct_funding_amounts": 148,
+  "link_value": "funding tells the attacker which depositors share a funder (cluster) but recipients are unfunded stealth wallets first credited by the pool, so funding cannot pair a depositor with a recipient; its effect is on depositor privacy only (who the senders are)",
+  "v6_comparison": "v6: 80 depositors funded by 1 wallet in 8 txs of 10 transfers each (clusters of 10 visible in one tx)"
+ },
+ "params": {
+  "profile": "uniform",
+  "relayers": 3,
+  "warmup_deposits": 40,
+  "total_deposits": 146,
+  "delay_steps_min": 30,
+  "delay_steps_max": 70,
+  "end_step": 120,
+  "funding": "independent: 25 funders, one single-recipient tx per depositor, funded just before deposit, random amount 10.9M-13.9M lamports",
+  "note": "SIMULATED TIME SCALE: step ~3s"
+ },
+ "step_gap_s": 4
+}
