@@ -6,7 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
-const { execFileSync, spawnSync } = require("child_process");
+const { execFileSync, spawnSync, spawn } = require("child_process");
 
 const HOME = os.homedir();
 const ROOT = path.join(HOME, "privacy-solana");
@@ -141,12 +141,51 @@ const DEMO_BLOCKED = ["/api/airdrop", "/api/keypad/new", "/api/deposit/server", 
 // karena default CLI spc = 0.
 const NOTE_LAMPORTS = parseInt(process.env.POOL_NOTE_LAMPORTS || "1000000000", 10);
 const FEE_LAMPORTS = parseInt(process.env.POOL_FEE_LAMPORTS || "0", 10) || Math.min(Math.floor(NOTE_LAMPORTS / 100), 10_000_000); // default 1%, cap 0.01 SOL
-// Delay acak sebelum withdraw (privasi waktu — lit.: korelasi menit mudah dilacak).
-// Default 60–180 dtk agar bisa dites di devnet; untuk privasi nyata pakai menit–jam.
-const WD_MIN = parseInt(process.env.WITHDRAW_DELAY_MIN_SEC || "60", 10);
-const WD_MAX = parseInt(process.env.WITHDRAW_DELAY_MAX_SEC || "180", 10);
-const WQ = new Map(); let WQ_SEQ = 1;
-function runWithdrawJob(j) {
+// Delay acak sebelum withdraw (privasi waktu). DEFAULT JAM — korelasi menit mudah
+// dilacak (lit.: FIFO/recency heuristic). Override singkat HANYA untuk testing devnet
+// (WITHDRAW_DELAY_*_SEC eksplisit, atau DEVNET_FAST_QUEUE=1).
+const FAST_QUEUE = process.env.DEVNET_FAST_QUEUE === "1";
+const WD_MIN = parseInt(process.env.WITHDRAW_DELAY_MIN_SEC || (FAST_QUEUE ? "60" : "3600"), 10);
+const WD_MAX = parseInt(process.env.WITHDRAW_DELAY_MAX_SEC || (FAST_QUEUE ? "180" : "10800"), 10);
+// Throughput: worker pool PARALEL (cap env). Delay privasi terpisah dari proving —
+// antrean tidak serial: banyak pengguna tidak menumpuk menunggu proving satu-satu.
+const WORKERS = Math.max(1, parseInt(process.env.PROVE_WORKERS || "3", 10));
+// Gate efektif-K: withdraw DITAHAN sampai anonymity set >= K_MIN (0 = nonaktif;
+// produksi disarankan 10+). Fee SERAGAM untuk semua withdraw (output identik).
+const K_MIN = parseInt(process.env.POOL_K_MIN || "0", 10);
+const MIN_RELAYER = parseInt(process.env.MIN_RELAYER_LAMPORTS || "3000000", 10);
+const PROVE_EST = parseInt(process.env.PROVE_EST_SEC || "30", 10);
+const WQ = new Map(); let WQ_SEQ = 1; let RUNNING = 0;
+let K_CACHE = { k: null, at: 0 };
+async function rpcPost(method, params) {
+  const r = await fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  const d = await r.json();
+  if (d.error) throw new Error(d.error.message || "rpc error");
+  return d.result;
+}
+// Cache state pool (append-only → aman di-cache 20 dtk): K = next_index − nullifier PDA.
+async function fetchK() {
+  if (K_CACHE.k != null && Date.now() - K_CACHE.at < 20000) return K_CACHE.k;
+  try {
+    const { pda } = poolPda();
+    const acc = await rpcPost("getAccountInfo", [pda, { encoding: "base64" }]);
+    const buf = Buffer.from(acc.value.data[0], "base64");
+    const next = Number(buf.readBigUInt64LE(9));
+    const np = await rpcPost("getProgramAccounts", [PROGRAM_ID, { filters: [{ dataSize: 41 }] }]);
+    K_CACHE = { k: next - np.length, at: Date.now() };
+  } catch {}
+  return K_CACHE.k;
+}
+function spcAsync(args) {
+  return new Promise((resolve) => {
+    const p = spawn(SPC_PATH(), args, { env: ENV, cwd: ROOT });
+    let out = "";
+    p.stdout.on("data", (d) => (out += d));
+    p.stderr.on("data", (d) => (out += d));
+    p.on("close", (code) => resolve({ status: code, out }));
+  });
+}
+async function runWithdrawJob(j) {
   j.status = "running"; j.startedAt = Date.now();
   if (DEMO_CODE) {
     // DEMO PUBLIK: SIMULASI yang JELAS — tidak pernah withdraw sungguhan di sini.
@@ -154,8 +193,15 @@ function runWithdrawJob(j) {
     j.note = "SIMULASI (demo publik): proving key hanya ada di PC pemilik. Jalankan website ini di PC (bash start-web-devnet.sh) — langkah ini benar-benar mengirim " + ((NOTE_LAMPORTS - j.fee) / 1e9) + " SOL ke wallet B di sana.";
     return;
   }
-  const r = spc(["--wallet", RELAYER, "--keystore", NOTES, "--rpc", RPC, "withdraw", "--note", String(j.noteIndex), "--recipient", j.recipient, "--fee", String(j.fee)]);
-  const out = r.stdout + r.stderr;
+  // Cek gas relayer SEBELUM proving — gagal cepat dengan pesan jelas.
+  try {
+    const bal = await rpcPost("getBalance", [readKeypairPub(RELAYER)]);
+    if (bal.value < MIN_RELAYER) {
+      j.status = "error"; j.error = "relayer kehabisan gas (<" + MIN_RELAYER + " lamports) — top up relayer, lalu jadwalkan ulang"; return;
+    }
+  } catch {}
+  const r = await spcAsync(["--wallet", RELAYER, "--keystore", NOTES, "--rpc", RPC, "withdraw", "--note", String(j.noteIndex), "--recipient", j.recipient, "--fee", String(j.fee)]);
+  const out = r.out;
   if (r.status === 0) {
     j.status = "done";
     j.sig = (out.match(/✓ withdraw: (\S+)/) || [])[1] || null;
@@ -163,6 +209,27 @@ function runWithdrawJob(j) {
   } else {
     j.status = "error"; j.errorCode = (out.match(/Error Code: (\w+)/) || [])[1] || null; j.error = out.slice(-400);
   }
+}
+// Pompa antrean: syarat eksekusi = delay privasi SUDAH lewat DAN K >= K_MIN.
+// Di antara job yang eligible, worker memilih ACAK (bukan FIFO vs urutan deposit).
+async function pumpQueue() {
+  if (RUNNING >= WORKERS) return;
+  const cands = [...WQ.values()].filter((j) => (j.status === "scheduled" || j.status === "awaiting-k") && Date.now() - j.createdAt >= j.etaSec * 1000);
+  if (!cands.length) return;
+  const j = cands[Math.floor(Math.random() * cands.length)];
+  if (K_MIN > 0) {
+    const k = await fetchK();
+    if (k == null || k < K_MIN) { j.status = "awaiting-k"; j.k = k; j.kMin = K_MIN; return; }
+  }
+  RUNNING++;
+  runWithdrawJob(j).finally(() => { RUNNING--; setTimeout(pumpQueue, 500); });
+}
+setInterval(pumpQueue, 5000).unref();
+function queueInfo(j) {
+  const eligibleAhead = [...WQ.values()].filter((o) => o.id !== j.id && (o.status === "scheduled" || o.status === "awaiting-k") && Date.now() - o.createdAt >= o.etaSec * 1000).length;
+  return { workers: WORKERS, running: RUNNING, kMin: K_MIN, k: K_CACHE.k, delayRangeSec: [WD_MIN, WD_MAX], eligibleAhead,
+    etaRemainingSec: Math.max(0, Math.ceil((j.createdAt + j.etaSec * 1000 - Date.now()) / 1000)),
+    etaProveSec: Math.ceil((eligibleAhead + 1) / WORKERS) * PROVE_EST };
 }
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
@@ -222,6 +289,10 @@ const server = http.createServer(async (req, res) => {
         noteLamports: NOTE_LAMPORTS,
         feeLamports: FEE_LAMPORTS,
         withdrawDelaySec: [WD_MIN, WD_MAX],
+        fastQueue: FAST_QUEUE,
+        workers: WORKERS,
+        kMin: K_MIN,
+        feeUniform: true,
         payer: readKeypairPub(PAYER),
         relayer: readKeypairPub(RELAYER),
         payerBalance: sol(["--url", RPC, "balance", readKeypairPub(PAYER)]).stdout.trim(),
@@ -299,11 +370,11 @@ const server = http.createServer(async (req, res) => {
       // One-click: withdraw terjadwal (delay acak untuk privasi waktu). Serangan
       // (attack lab) tetap dieksekusi langsung seperti semula.
       if (!b.attack) {
-        const eta = Math.max(0, Math.min(3600, parseInt(b.delaySec ?? (WD_MIN + Math.floor(Math.random() * (WD_MAX - WD_MIN + 1))), 10)));
+        const eta = Math.max(0, Math.min(86400, parseInt(b.delaySec ?? (WD_MIN + Math.floor(Math.random() * (WD_MAX - WD_MIN + 1))), 10)));
         const j = { id: WQ_SEQ++, noteIndex: +b.noteIndex, recipient: b.recipient, fee: FEE_LAMPORTS, etaSec: eta, status: "scheduled", createdAt: Date.now(), demo: !!DEMO_CODE };
         WQ.set(j.id, j);
-        setTimeout(() => runWithdrawJob(j), eta * 1000);
-        return json(res, 200, { ok: true, queued: true, jobId: j.id, etaSec: eta, feeLamports: j.fee, simulated: !!DEMO_CODE });
+        setTimeout(pumpQueue, Math.min(eta * 1000, 5000));
+        return json(res, 200, { ok: true, queued: true, jobId: j.id, etaSec: eta, feeLamports: j.fee, simulated: !!DEMO_CODE, queue: queueInfo(j) });
       }
       const args = ["--wallet", b.mode === "self" ? PAYER : RELAYER, "--keystore", NOTES, "--rpc", RPC,
         "withdraw", "--note", String(b.noteIndex), "--recipient", b.recipient];
@@ -325,7 +396,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/withdraw/status" && req.method === "GET") {
       const j = WQ.get(parseInt(url.searchParams.get("jobId") || "0", 10));
       if (!j) return json(res, 404, { error: "job tidak ada" });
-      return json(res, 200, { ok: true, job: j });
+      return json(res, 200, { ok: true, job: j, queue: queueInfo(j) });
     }
 
     if (url.pathname === "/api/bw/new" && req.method === "POST") {
