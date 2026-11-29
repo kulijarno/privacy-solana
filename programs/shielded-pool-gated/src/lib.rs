@@ -12,7 +12,7 @@ use anchor_lang::solana_program::{keccak, system_program};
 use solana_poseidon::{hashv, Endianness, Parameters};
 use pool_gate::{GateConfig, GateError, GateState, EPOCH_HISTORY};
 
-declare_id!("Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS");
+declare_id!("2szwK9BhXf4gdKteRJ3FvwRHTnZipTAoPbrA2DeWFkkG");
 
 // Denominasi note bisa dipilih SAAT BUILD via env POOL_DEPOSIT_LAMPORTS
 // (lamports). Default = 1 SOL (perilaku lama, pool utama). Untuk pool uji
