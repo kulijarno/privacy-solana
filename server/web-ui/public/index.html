@@ -1,157 +1,86 @@
 <!DOCTYPE html>
-<html lang="id" data-zcode-design>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kirim Privat — Solana</title>
+<title>Private Send (Solana devnet)</title>
 <style>
-:root {
-  --bg: #0b0f14;
-  --panel: #111823;
-  --panel2: #16202e;
-  --accent: #4fd1c5;
-  --accent2: #63b3ed;
-  --ok: #48bb78;
-  --warn: #f6ad55;
-  --bad: #fc8181;
-  --text: #e2e8f0;
-  --muted: #7b8ba3;
-  --border: #233043;
-  --radius: 10px;
-  --font: ui-monospace, "Cascadia Code", Consolas, monospace;
-}
-* { box-sizing: border-box; }
-body { background: var(--bg); color: var(--text); font-family: var(--font); margin: 0; padding: 24px; max-width: 760px; margin-inline: auto; }
-h1 { font-size: 20px; margin: 0 0 4px; }
-h2 { font-size: 13px; color: var(--accent); text-transform: uppercase; letter-spacing: 2px; margin: 0 0 10px; }
-.sub { color: var(--muted); font-size: 12px; margin-bottom: 18px; }
-.panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin-bottom: 16px; }
-button { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 9px 14px; font-family: var(--font); font-size: 13px; cursor: pointer; }
-button:hover { border-color: var(--accent); }
-button.primary { background: var(--accent); color: #04201d; border-color: var(--accent); font-weight: bold; font-size: 15px; padding: 13px; width: 100%; }
-button.danger { background: transparent; color: var(--bad); border-color: var(--bad); }
-button:disabled { opacity: .4; cursor: not-allowed; }
-input, select { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: var(--font); font-size: 14px; width: 100%; }
-.row { display: flex; gap: 8px; margin: 8px 0; align-items: center; }
-.mono { word-break: break-all; font-size: 11px; color: var(--muted); }
-.ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
-.pill { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; border: 1px solid var(--border); }
-.pill.ok { border-color: var(--ok); color: var(--ok); }
-.pill.bad { border-color: var(--bad); color: var(--bad); }
-.banner { background: #1a2430; border: 1px solid var(--accent2); color: var(--accent2); padding: 10px; border-radius: 8px; font-size: 12px; margin: 8px 0; }
-.hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
-label { font-size: 12px; color: var(--muted); display: block; margin: 12px 0 4px; }
-pre { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 11px; overflow: auto; max-height: 260px; white-space: pre-wrap; }
-table { width: 100%; font-size: 12px; border-collapse: collapse; }
-td, th { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: left; }
-details { margin-top: 14px; }
-summary { cursor: pointer; color: var(--muted); font-size: 12px; }
-.big { font-size: 26px; font-weight: bold; }
+:root{--bg:#0b0b0c;--panel:#141416;--line:#2b2b30;--text:#ececef;--muted:#8d8d96;--accent:#fff;--bad:#ff8a8a;--ok:#9be39b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:24px 16px 64px}
+header{text-align:center;margin-bottom:20px}
+h1{font-size:20px;margin:0 0 4px;font-weight:600}
+.net{font-size:12px;color:var(--muted)}
+.switch{display:flex;justify-content:center;margin:16px 0 20px}
+select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 14px;font-size:15px;min-width:160px;text-align:center}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
+label:first-child{margin-top:0}
+input{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:11px;font-size:15px}
+button{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px 14px;font-size:14px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button.primary{width:100%;background:var(--accent);color:#000;border-color:var(--accent);font-weight:600;padding:13px;margin-top:18px;font-size:15px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.addr{font-size:12px;color:var(--muted);word-break:break-all;margin-top:8px}
+.sum{margin-top:12px;font-size:14px}
+.muted{color:var(--muted);font-size:13px}
+#log{margin-top:14px;font-size:13px;white-space:pre-wrap;word-break:break-word}
+.bad{color:var(--bad)}.ok{color:var(--ok)}
+details{margin-top:18px;color:var(--muted);font-size:13px}
+summary{cursor:pointer}
+details p{margin:8px 0}
+.hide{display:none}
+a{color:var(--text)}
 </style>
 </head>
 <body>
-<h1>🔒 Kirim Privat — Solana</h1>
-<div class="sub">deposit dari wallet-mu → pool → withdraw via relayer ke wallet tujuan · <b>link A→B terputus</b> · <span id="networkPill" class="pill"></span> <span id="progId" class="mono"></span></div>
+<main>
+<header>
+  <h1>Private Send</h1>
+  <div class="net" id="net">Solana devnet, test funds only</div>
+</header>
 
-<div class="panel">
-  <h2>1 · Wallet</h2>
-  <div class="row">
-    <button id="btnBrowser" class="primary">🪪 Wallet Browser (1 klik, auto-airdrop)</button>
-    <button id="btnPhantom">Phantom</button>
-  </div>
-  <div class="row mono"><span id="walletInfo"></span></div>
-  <div class="row">saldo: <b id="activeBal" class="big"></b> · address: <span id="activePk" class="mono"></span></div>
-  <div class="row">
-    <button id="btnFaucet" style="font-size:12px;padding:4px 10px">💧 Airdrop 5 SOL (kalau saldo 0)</button>
-  </div>
+<div class="switch">
+  <select id="mode" aria-label="Mode">
+    <option value="send">Send</option>
+    <option value="bridge">Bridge</option>
+  </select>
 </div>
 
-<div class="panel">
-  <h2>2 · 🔒 Kirim Privat</h2>
-  <label>Ke wallet B (penerima — address fresh disarankan)</label>
+<section id="sendPanel" class="card">
+  <label>Wallet</label>
   <div class="row">
-    <input id="psRecipient" placeholder="pubkey wallet B">
-    <button id="btnFreshRecip" title="generate address fresh">🎲</button>
+    <button id="btnPhantom">Connect Phantom</button>
+    <button id="btnTemp">Use a temporary wallet</button>
   </div>
-  <label>Jumlah (SOL)</label>
-  <input id="psAmount" type="number" min="0" step="0.01" value="1" style="min-width:110px"> <span class="hint" style="margin:0">SOL</span>
-  <div id="psPreview" class="hint" style="margin-top:8px;border:1px solid #444;border-radius:8px;padding:8px"></div>
-  <div id="anonSet" class="hint">anonymity set: memuat…</div>
-  <div class="hint" style="margin-top:6px;border:1px dashed #444;border-radius:8px;padding:8px">
-    🥷 Alamat sekali pakai (stealth, gaya sRFC-0042): wallet B berupa alamat baru per kiriman — reuse-link sisi penerima putus. Meta address-mu aman dibagikan; kunci meta TIDAK PERNAH keluar dari browser ini.
-    <div class="row" style="margin-top:6px">
-      <button id="btnStealthMeta" style="font-size:12px;padding:4px 10px">Buat meta address</button>
-      <button id="btnStealthAddr" style="font-size:12px;padding:4px 10px">Alamat sekali pakai → wallet B</button>
-      <button id="btnStealthRecover" style="font-size:12px;padding:4px 10px">Pulihkan kunci</button>
-    </div>
-    <div id="stealthOut" class="hint" style="margin-top:4px"></div>
-  </div>
-  <div class="row" style="margin-top:10px">
-    <button id="btnPrivateSend" class="primary" style="font-size:16px">🔒 Kirim Privat</button>
-  </div>
-  <pre id="psResult">Isi wallet B + jumlah SOL, lalu satu klik. Sisanya otomatis: note dibuat, dideposit, withdraw dijadwalkan dengan jeda acak, fee dipotong dari jumlah kirim.</pre>
-  <div class="hint">Jujur: deposit terlihat dari wallet-mu (publik); link deposit→penerima yang diputus ZK. Sisa jejak: pola waktu & K kecil — withdraw kini delay acak (default jam, dapat diatur untuk testing devnet), fee seragam, urutan acak non-FIFO, dan digate K minimum. Denominasi tetap 1 SOL/note, tanpa kembalian. Privasi = unlinkability, bukan invisibility. Terukur via harness analis di repo — tidak ada klaim 100%.</div>
-</div>
+  <div class="addr" id="walletInfo">Not connected</div>
 
-<details>
-  <summary>Panel lanjutan (teknis wallet · deposit manual · kirim biasa · attack lab · analyst · opsi privasi)</summary>
-  <div class="panel">
-    <h2>Teknis wallet & jaringan</h2>
-    <div class="row">
-      <button id="btnKeypad">Vault Server</button>
-      <button id="btnDisconnect">Disconnect</button>
-    </div>
-    <div class="row mono">program: <span id="progId"></span> · pool vault (PDA): <span id="poolPda"></span></div>
-    <div class="row mono">relayer: <span id="relayerPk"></span> · relayer bal: <span id="relayerBal"></span></div>
-    <div class="row"><span id="validatorPill" class="pill">validator…</span></div>
-    <label style="margin:0"><input id="psJitter" type="checkbox" checked style="width:auto"> jeda acak antar-tx (privasi waktu lebih baik, sedikit lebih lambat) — default aktif</label>
-    <div class="hint">Wallet Browser = keypair asli di browser-mu (persisten). Phantom: butuh browser utama + set network devnet.</div>
-    <div class="hint">Versi lengkap soal jejak: deposit-mu TERLIHAT berasal dari wallet-mu (itu publik). Yang diputus kriptografi adalah link deposit → penerima B: withdraw keluar via relayer dengan bukti ZK, tanpa membuka note mana yang dibelanjakan. Kebocoran yang tersisa dan yang sudah dihardening: (1) pola waktu — withdraw menunggu delay acak (default rentang jam; lit.: delay pendek rentan korelasi), (2) urutan — dieksekusi ACAK di antara yang eligible, bukan FIFO terhadap deposit, (3) jumlah/fee — fee seragam untuk semua withdraw sehingga output identik, (4) K kecil = mudah ditebak — ada gate K minimum yang menahan withdraw sampai anonymity set cukup, (5) funding graph — deposit dari wallet yang didanai funder yang sama tetap bisa digabungkan analis: pakai wallet segar per deposit, (6) RPC melihat IP. Denominasi tetap 1 SOL per note: jumlah dibulatkan ke bawah ke kelipatan note, tanpa kembalian. Privasi = unlinkability, bukan invisibility. Semua klaim diukur (harness analis, akurasi tebakan vs 1/K), tidak ada janji 100% tak-terlacak.</div>
-  </div>
-  <div class="panel">
-    <h2>Kirim SOL biasa (⚠ terlacak 100%)</h2>
-    <div class="row">
-      <input id="sendTo" placeholder="pubkey penerima" style="flex:1">
-      <input id="sendAmount" type="number" step="0.1" value="0.5" style="width:90px">
-      <button id="btnSend">Kirim</button>
-    </div>
-    <div id="sendResult" class="mono"></div>
-  </div>
-  <div class="panel">
-    <h2>Deposit manual + Notes</h2>
-    <div class="row">
-      <button id="btnNewNote">+ Buat Note</button>
-      <input id="depNote" type="number" min="0" value="0" style="width:70px">
-      <button id="btnDepWallet">Deposit (wallet aktif)</button>
-      <button id="btnDepServer">Deposit (server)</button>
-    </div>
-    <div id="noteList"></div>
-    <div id="depResult" class="mono"></div>
-  </div>
-  <div class="panel">
-    <h2>⚔ Attack Lab (semua WAJIB ditolak)</h2>
-    <div class="row">
-      <select id="atkType">
-        <option value="corrupt_proof">Corrupt proof</option>
-        <option value="fake_root">Fake root</option>
-        <option value="tamper_naive">Tamper naive</option>
-        <option value="tamper_smart">Tamper smart</option>
-      </select>
-      <button id="btnAttack" class="danger">Jalankan</button>
-    </div>
-    <div id="atkResult" class="mono"></div>
-  </div>
-  <div class="panel">
-    <h2>📊 Analyst + Jev</h2>
-    <div class="row">
-      <button id="btnAnalyst">Analyst Report</button>
-      <button id="btnVerdict">Jev Verdict</button>
-    </div>
-    <pre id="analystOut">(…)</pre>
-    <div id="verdictOut"></div>
-  </div>
-</details>
+  <label for="recipient">Recipient address</label>
+  <input id="recipient" placeholder="A fresh Solana address" autocomplete="off" spellcheck="false">
 
+  <label for="amount">Amount (SOL)</label>
+  <input id="amount" type="number" min="0" step="0.01" value="0.01">
+
+  <div class="sum" id="sum"></div>
+  <button class="primary" id="btnSend" disabled>Send privately</button>
+  <div id="log"></div>
+
+  <details>
+    <summary>What this hides, and what it does not</summary>
+    <p>Hidden: the on-chain link between your deposit and the withdrawal, if the pool has enough other users.</p>
+    <p>Not hidden: your deposit and the recipient address are public. Timing and a small pool make matching easier. <span id="kline"></span></p>
+    <p>In this demo the server builds your note and proves the withdrawal, so its operator can see your note. Do not use real funds.</p>
+    <p>The fee is taken from the withdrawal. You fund the deposit from your own wallet.</p>
+  </details>
+</section>
+
+<section id="bridgePanel" class="card hide">
+  <p><b>Bridge is not built yet.</b></p>
+  <p class="muted">There is no bridge on this site. A design for a proof-based EVM to Solana bridge exists as a document only (docs/03 in the repository). Nothing here moves funds between chains.</p>
+</section>
+</main>
 <script src="/vendor/buffer.min.js"></script>
 <script src="/vendor/solana-web3.js"></script>
 <script src="app.js"></script>
