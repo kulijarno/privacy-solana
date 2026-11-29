@@ -1,0 +1,7 @@
+[package]
+name = "pool-gate"
+version = "0.1.0"
+edition = "2021"
+description = "Pure-Rust gate logic for the shielded pool: k-min, epoch-snapshot roots, minimum delay. No Anchor deps so it unit-tests anywhere."
+[lib]
+name = "pool_gate"
