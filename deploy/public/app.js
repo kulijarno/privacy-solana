@@ -156,6 +156,53 @@ async function depositServer(noteIdx) {
 // Versi lama mengirim transfer + instruksi = wallet terdebit 2 SOL untuk 1 note;
 // 1 SOL tersangkut di vault tanpa commitment (tidak bisa di-withdraw siapa pun).
 // Terbukti di devnet 2026-11-28: tx 3kn9SNVmW… mendebit 2.000005 SOL, 1 leaf.
+
+// Privacy: one deposit transaction PER note (a single tx with n commitments links the n notes
+// together for any observer). Sent with random gaps. Phantom: one approval signs all.
+async function depositNotesSeparate(noteIdxs) {
+  if (IS_DEMO) throw new Error("Deposits are off on this demo host.");
+  const conn = new solanaWeb3.Connection(RPC, "confirmed");
+  const payerPk = new solanaWeb3.PublicKey(activePk());
+  const disc = new Uint8Array((await crypto.subtle.digest("SHA-256", new TextEncoder().encode("global:deposit"))).slice(0, 8));
+  const build = async (noteIdx, bh) => {
+    const cached = window.__prep && window.__prep.notes.find((x) => x.index === noteIdx);
+    const prep = cached ? { commitment: cached.commitment_hex, programId: window.__prep.programId, poolPda: window.__prep.poolPda } : await api("/api/deposit/prep", { noteIndex: noteIdx }, "POST");
+    if (!prep.commitment) throw new Error(prep.error || "commitment not saved yet");
+    const data = new Uint8Array(40); data.set(disc, 0); data.set(hexToBytes(prep.commitment), 8);
+    const tx = new solanaWeb3.Transaction({ feePayer: payerPk, recentBlockhash: bh.blockhash });
+    tx.add(solanaWeb3.ComputeBudgetProgram.setComputeUnitLimit({ units: 60000 }));
+    tx.add(new solanaWeb3.TransactionInstruction({ programId: new solanaWeb3.PublicKey(prep.programId), keys: [
+      { pubkey: new solanaWeb3.PublicKey(prep.poolPda), isSigner: false, isWritable: true },
+      { pubkey: payerPk, isSigner: true, isWritable: true },
+      { pubkey: solanaWeb3.SystemProgram.programId, isSigner: false, isWritable: false }], data }));
+    return tx;
+  };
+  const order = shuffleArr([...noteIdxs]);
+  const sigs = [];
+  const phantom = walletType === "phantom" && window.phantom && window.phantom.solana;
+  if (phantom && phantom.signAllTransactions && order.length > 1) {
+    const bh = await conn.getLatestBlockhash();
+    const txs = await Promise.all(order.map((i) => build(i, bh)));
+    const signed = await phantom.signAllTransactions(txs);
+    for (let k = 0; k < signed.length; k++) {
+      if (k) await sleepSec(randBetween(2, 5));
+      const sig = await conn.sendRawTransaction(signed[k].serialize());
+      await conn.confirmTransaction(sig, "confirmed"); sigs.push(sig);
+    }
+  } else {
+    for (let k = 0; k < order.length; k++) {
+      if (k) await sleepSec(walletType === "phantom" ? randBetween(2, 5) : randBetween(3, 12));
+      const bh = await conn.getLatestBlockhash();
+      const tx = await build(order[k], bh);
+      let raw;
+      if (walletType === "browser") { const kp = BROWSER_KP || browserKeypair(); tx.sign(kp); raw = tx.serialize(); }
+      else raw = (await window.phantom.solana.signTransaction(tx)).serialize();
+      const sig = await conn.sendRawTransaction(raw);
+      await conn.confirmTransaction(sig, "confirmed"); sigs.push(sig);
+    }
+  }
+  return sigs;
+}
 async function depositNote(noteIdx) { return depositNotes([noteIdx]); }
 // v6: SEMUA deposit dalam SATU transaksi => satu kali approve di wallet (total = n x note).
 async function depositNotes(noteIdxs) {
@@ -269,9 +316,10 @@ async function privateSend(recipient, solAmount, useJitter) {
   localStorage.setItem("pp_pending", JSON.stringify({ stage: "created", indexes, recipient, ts: Date.now() }));
   window.__prep = nb;
   log(`✓ ${n} note(s) created.`);
-  log(`Approve once in your wallet: ${n} × ${fmtSol(NOTE_LAMPORTS)} = ${fmtSol(n * NOTE_LAMPORTS)} SOL total (devnet), one transaction…`);
-  const dsig = await depositNotes(indexes);
-  window.__depSigs.push(dsig);
+  log(`Approve in your wallet: ${n} × ${fmtSol(NOTE_LAMPORTS)} = ${fmtSol(n * NOTE_LAMPORTS)} SOL total (devnet), as separate transactions with small random gaps…`);
+  const dsigs = await depositNotesSeparate(indexes);
+  const dsig = dsigs[0];
+  dsigs.forEach((x) => window.__depSigs.push(x));
   localStorage.setItem("pp_pending", JSON.stringify({ stage: "deposited", indexes, recipient, dsig, ts: Date.now() }));
   log(`✓ ${n} deposit(s) in one transaction: ${dsig}`);
   await api("/api/sync", {}, "POST");
