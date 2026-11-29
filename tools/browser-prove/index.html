@@ -1,0 +1,29 @@
+<!doctype html><meta charset=utf-8><script src=wasm_exec.js></script><script>
+const files=new Map(), fds=new Map(); let nextfd=10; const enosys=()=>{const e=new Error('enosys');e.code='ENOSYS';return e};
+const enoent=()=>{const e=new Error('enoent');e.code='ENOENT';return e};
+const st=(sz,dir)=>({dev:0,ino:0,mode:dir?0o40755:0o100644,nlink:1,uid:0,gid:0,rdev:0,size:sz,blksize:4096,blocks:0,atimeMs:0,mtimeMs:0,ctimeMs:0,isDirectory:()=>!!dir});
+const norm=p=>p.replace(/^\.\//,'');
+const out=[];const dec=new TextDecoder();
+const fsx=globalThis.fs;
+fsx.open=(p,fl,m,cb)=>{p=norm(p);const creat=(fl&64)!==0;if(!files.has(p)){if(creat||(fl&1)||(fl&2))files.set(p,new Uint8Array(0));else return cb(enoent())}if(creat&&(fl&512))files.set(p,new Uint8Array(0));const fd=nextfd++;fds.set(fd,{p,pos:0});cb(null,fd)};
+fsx.close=(fd,cb)=>{fds.delete(fd);cb(null)};
+fsx.fstat=(fd,cb)=>{const f=fds.get(fd);cb(null,st(files.get(f.p).length))};
+fsx.stat=fsx.lstat=(p,cb)=>{p=norm(p);if(files.has(p))cb(null,st(files.get(p).length));else if(p==='.'||p==='/'||p==='')cb(null,st(0,1));else cb(enoent())};
+fsx.read=(fd,buf,off,len,pos,cb)=>{const f=fds.get(fd),d=files.get(f.p);const at=pos==null?f.pos:pos;const n=Math.max(0,Math.min(len,d.length-at));buf.set(d.subarray(at,at+n),off);if(pos==null)f.pos+=n;cb(null,n)};
+const ow=fsx.write;
+fsx.write=(fd,buf,off,len,pos,cb)=>{if(fd<=2){const s=dec.decode(buf.subarray(off,off+len));out.push(s);return ow.call(fsx,fd,buf,off,len,pos,cb)}
+ const f=fds.get(fd);let d=files.get(f.p);const at=pos==null?f.pos:pos;if(at+len>d.length){const n=new Uint8Array(at+len);n.set(d);d=n;files.set(f.p,d)}d.set(buf.subarray(off,off+len),at);if(pos==null)f.pos+=len;cb(null,len)};
+async function run(name){
+ const t0=performance.now();
+ for(const f of [name+'.json',name+'.gz',name+'.ccs',name+'.pk']){files.set(f,new Uint8Array(await (await fetch(f)).arrayBuffer()))}
+ const tl=performance.now();
+ const go=new Go();go.argv=['sunspot','prove',name+'.json',name+'.gz',name+'.ccs',name+'.pk'];
+ const {instance}=await WebAssembly.instantiateStreaming(fetch('sunspot.wasm'),go.importObject);
+ const ti=performance.now();
+ await go.run(instance);
+ const te=performance.now();
+ const res={load_ms:Math.round(tl-t0),instantiate_ms:Math.round(ti-tl),prove_ms:Math.round(te-ti),files:[...files].map(([k,v])=>[k,v.length]),heapMB:performance.memory?Math.round(performance.memory.usedJSHeapSize/1e6):null,wasmMemMB:Math.round(instance.exports.mem.buffer.byteLength/1e6),log:out.join('').slice(-600)};
+ return res}
+window.run=run;
+</script>
+<script>window.getFile=(n)=>Array.from(files.get(n));</script>

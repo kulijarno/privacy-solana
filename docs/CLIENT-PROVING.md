@@ -17,3 +17,11 @@ Goal: the server (and relayer) never sees a note secret. Today it does: in the d
 
 ## What would still leak after this
 Recipient address and timing are visible to the relayer and on-chain. The proving key (5 MB) and a 30+ MB WASM prover must be downloaded. Mobile browsers may run out of memory or time. The trusted setup is still single-party until a ceremony is run.
+
+## Browser run (measured, 29 Nov)
+Headless Chrome (puppeteer-core, tools/browser-prove/) loaded the sunspot WASM prover plus the join-split artifacts (ACIR, witness, ccs, pk) and produced a Groth16 proof entirely in the page.
+- Prove time 23.3 s (vs 34.5 s under node WASM, 1.65 s native); the solver took 0.05 s and the Groth16 prover 4.8 s of that, so most of the rest is circuit setup and loading, which could be optimized.
+- WASM memory 105 MB at the end of the run (peak not measured).
+- Proof 324 bytes; the public witness is byte-identical to the natively made one, and the proof passes native `sunspot verify` against the join-split vk.
+- Network log: only the static files were requested; nothing was sent out.
+Caveats: this is the join-split prototype circuit, not the deployed withdraw circuit. The witness was precomputed natively with nargo; witness generation in the browser (noir_js) is not done. Headless desktop Chrome only, no mobile. Not wired into the UI.

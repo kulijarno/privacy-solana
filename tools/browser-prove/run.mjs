@@ -1,0 +1,10 @@
+import puppeteer from 'puppeteer-core'; import http from 'http'; import fs from 'fs'; import path from 'path';
+const name=process.argv[2]||'joinsplit';
+const srv=http.createServer((q,r)=>{const f=path.join('/tmp/bw',q.url.split('?')[0]==='/'?'index.html':q.url.split('?')[0]);try{const b=fs.readFileSync(f);r.setHeader('content-type',f.endsWith('.wasm')?'application/wasm':f.endsWith('.html')?'text/html':f.endsWith('.js')?'text/javascript':'application/octet-stream');r.end(b)}catch{r.statusCode=404;r.end()}}).listen(8099);
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:['--no-sandbox','--enable-precise-memory-info']});
+const p=await b.newPage(); p.on('console',m=>console.log('console:',m.text().slice(0,200))); p.on('pageerror',e=>console.log('pageerr',e.message.slice(0,300)));
+const reqs=[]; p.on('request',r=>reqs.push(r.url()));
+await p.goto('http://localhost:8099/');
+const res=await p.evaluate(n=>window.run(n),name); console.log(JSON.stringify(res));
+for(const n of ['joinsplit.proof','joinsplit.pw']) fs.writeFileSync('/tmp/bw/br-'+n.split('.')[1],Buffer.from(await p.evaluate(x=>window.getFile(x),n)));console.log('requests',JSON.stringify([...new Set(reqs.map(u=>new URL(u).pathname))]));
+await p.evaluate(()=>0);await b.close(); srv.close();
