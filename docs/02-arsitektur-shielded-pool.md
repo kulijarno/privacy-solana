@@ -1,7 +1,7 @@
 # Arsitektur — Shielded Pool Solana (Devnet Prototype)
 
 > Keputusan arsitektur tervalidasi riset (Nov 2026) + 2× gate Jev.
-> Pendahulu: [01-threat-model.md](01-threat-model.md). Lanjutan: [03-outline-bridge-zk-evm-solana.md](03-outline-bridge-zk-evm-solana.md),
+> Pendahulu: [THREAT-MODEL.md](THREAT-MODEL.md) (old version: [archive/docs/01-threat-model.md](../archive/docs/01-threat-model.md)). Lanjutan: [03-outline-bridge-zk-evm-solana.md](03-outline-bridge-zk-evm-solana.md),
 > [04-produksi-blueprint.md](04-produksi-blueprint.md).
 
 ## 1. Keputusan Stack (final — Jev v2)

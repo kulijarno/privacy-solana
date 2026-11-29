@@ -96,13 +96,13 @@ echo "==> [9] ANALYST BATTERY (semua heuristik + dust-trace)"
 sleep 5
 export RPC_URL="$RPC"
 export PROG_ID="$PROG_ID"
-python3 -I /mnt/d/"privacy solana"/scripts/analyst-report.py "$KEYS/truth.json" || echo "(report error)"
+python3 -I /mnt/d/"privacy solana"/scripts/analysis/analyst-report.py "$KEYS/truth.json" || echo "(report error)"
 echo ""
 echo "==> [10] dust-trace (min-amount 0.0005 — edge rent sekecil apapun):"
 DW=$(python3 -c "import json; print(','.join(json.load(open('$KEYS/truth.json'))[f'd{j}']['wallet'] for j in range(1,9)))")
 R1=$(python3 -c "import json; print(json.load(open('$KEYS/truth.json'))['d1']['recipient'])")
 R5=$(python3 -c "import json; print(json.load(open('$KEYS/truth.json'))['d5']['recipient'])")
 R8=$(python3 -c "import json; print(json.load(open('$KEYS/truth.json'))['d8']['recipient'])")
-python3 -I /mnt/d/"privacy solana"/scripts/graph_trace.py --rpc "$RPC" --targets "$R1,$R5,$R8" --seeds "$DW" --depth 3 --min-amount 0.0005 --limit 30 2>&1 | grep -E "MIXER|seed overlap|mixer terminus|SOURCE" | head -14
+python3 -I /mnt/d/"privacy solana"/scripts/analysis/graph_trace.py --rpc "$RPC" --targets "$R1,$R5,$R8" --seeds "$DW" --depth 3 --min-amount 0.0005 --limit 30 2>&1 | grep -E "MIXER|seed overlap|mixer terminus|SOURCE" | head -14
 
 echo "SELESAI ROUND-2 + BATTERY."

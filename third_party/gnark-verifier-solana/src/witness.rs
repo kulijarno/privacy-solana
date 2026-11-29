@@ -57,6 +57,7 @@ mod tests {
     use num_bigint::BigUint;
     use num_traits::Num;
     #[test]
+    #[ignore = "needs src/test_files fixtures, not in this repo"]
     fn test_parse_witness_from_file() {
         let mut file = File::open("src/test_files/sum_a_b.pw").unwrap();
 

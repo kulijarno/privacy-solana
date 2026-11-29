@@ -1,3 +1,5 @@
+> SUPERSEDED. Moved to archive. Current document: [docs/THREAT-MODEL.md](../../docs/THREAT-MODEL.md). Known wrong claim in section 4 item 4: "re-init tree saat penuh". The program has no re-init instruction; a full tree returns TreeFull (see docs/AUDIT-TRIAGE.md).
+
 # Threat Model — Shielded Pool di Solana (Devnet Prototype)
 
 > Fase 1 dari metodologi Adversarial Privacy Engineering.

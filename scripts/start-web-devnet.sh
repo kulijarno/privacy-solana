@@ -9,10 +9,10 @@ export NETWORK=devnet
 export PROG_ID="J1yB5VQyQRugu48a2uxMFmammv5HTjnMiYBSjzysrdtv"
 export PAYER="$KEYD/wallet.json"
 export RELAYER="$KEYD/relayer.json"
-export NOTES="$ROOT/web/keys/notes-devnet.json"
+export NOTES="$ROOT/server/web-ui/keys/notes-devnet.json"
 # CATATAN PENTING: withdraw butuh proving key $ROOT/circuits/withdraw/target/withdraw.pk
 # (program on-chain immutable — hanya .pk inilah yang bisa membuat bukti valid).
-pkill -f "[n]ode web/server.js" 2>/dev/null || true
+pkill -f "[n]ode server/web-ui/server.js" 2>/dev/null || true
 cd "$ROOT"
 echo "Website: http://127.0.0.1:3777  (hanya di PC ini — JANGAN expose ke internet: belum ada auth)"
-exec node "$ROOT/web/server.js"
+exec node "$ROOT/server/web-ui/server.js"

@@ -1,61 +1,43 @@
-# Privacy Tools di Solana
+# privacy-solana
 
-Prototipe **ZK shielded pool** untuk transfer privat di Solana (devnet): circuit **Noir** (via
-[reilabs/sunspot](https://github.com/reilabs/sunspot)), proving **100% lokal** di klien Rust,
-verifikasi on-chain via syscall `alt_bn128`. Target produksi: desktop self-custodial (Tor, proving lokal)
-+ ZK EVM→Solana bridge dengan private send — gap yang terkonfirmasi belum ada di produksi.
+Prototype of a ZK shielded pool on Solana **devnet** (Noir circuit, Groth16 via sunspot, on-chain `alt_bn128` verification). Research and education only. Test funds only. Not audited. Not for real money.
 
-> **Batasan jujur**: transaksi tetap tampil di chain — yang disembunyikan secara kriptografi adalah
-> hubungan pengirim→penerima dan jumlahnya. Privasi = unlinkability, bukan invisibility.
-> Lihat [docs/01-threat-model.md](docs/01-threat-model.md).
+Read [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) first. It lists what the design hides because of the math, and what still leaks (public deposits, timing, small anonymity set, Sybil on k, insecure single-party trusted setup, relayer and RPC metadata, server-held secrets in the web demo). This repo makes no claim of being untraceable, undetectable or free of backdoors.
 
-## Status
-
-| Milestone | Status |
-|---|---|
-| Riset landscape ([00-landscape.md](docs/00-landscape.md)) | ✅ |
-| Threat model (fase 1 metodologi) ([01](docs/01-threat-model.md)) | ✅ |
-| Jev gate arsitektur ×4 → **Noir + sunspot + verifier-lib vendored** ([02](docs/02-arsitektur-shielded-pool.md)) | ✅ |
-| Pengunci 6 vektor serangan ([05](docs/05-pengunci-implementasi.md)) | ✅ (#5 mlock/zeroize terimplementasi) |
-| Outline bridge EVM→Solana ([03](docs/03-outline-bridge-zk-evm-solana.md)) | ✅ desain awal |
-| Blueprint produksi 4 modul ([04](docs/04-produksi-blueprint.md)) | ✅ |
-| Toolchain (WSL2 + rustc 1.100 + agave 2.1.0 + nargo beta.22 + sunspot v1.0.0) | ✅ |
-| **M1**: circuit Noir — **5/5 test** (luapan 2⁶⁴, nullifier-bind, tamper) | ✅ |
-| **M2**: program Anchor + frontier tree + PDA nullifier atomik | ✅ |
-| **M3**: **verifier Groth16 nyata on-chain** (vendored `gnark-verifier-solana`, binding pw↔args) | ✅ |
-| **Privacy suite**: A1–A4 struktural + I(C;N) — **heuristik = 1/K persis** (K=8, bukti nyata) | ✅ |
-| **Forgery test**: proof dikorupsi → **ditolak on-chain**; note tetap utuh | ✅ |
-| **M4**: **E2E devnet sungguhan PASS** — program `J1yB…` (upgrade-deploy), deposit `5FE9RPwu…`, withdraw `HT6xvkPP…` (bukti nyata, recipient +1 SOL), forgery ditolak | ✅ |
-| M5: dokumen final + ops produksi (relayer mode ada di CLI; memory-dump = ops) | ✅ |
-
-**Jalankan sendiri**: `wsl -d Ubuntu -u root -- bash ~/privacy-solana/scripts/e2e-local.sh` (test-validator, ~5 mnt) atau `scripts/e2e-devnet.sh` (devnet, butuh SOL di `keys-devnet/wallet.json`).
-
-## Struktur Repo
+## Layout
 
 ```
-├─ docs/                    # landscape, threat model, arsitektur, outline bridge, blueprint produksi
-├─ circuits/withdraw/       # circuit Noir: membership + nullifier + range-check fee
-├─ programs/shielded-pool/  # program Solana (Anchor): deposit, withdraw, verifier Groth16
-├─ client/                  # CLI Rust: note, sinkron tree/witness, proving lokal (sunspot), tx
-├─ third_party/             # gnark-verifier-solana (vendored, Apache-2.0)
-├─ web/                     # UI localhost + server orkestrasi (proving/relayer)
-└─ scripts/                 # E2E, multi-user privacy suite, attack tests, analyst tools
+programs/
+  shielded-pool/         Anchor program: deposit, withdraw, Groth16 verify (the J1yB... / Hga59... devnet programs)
+  shielded-pool-gated/   same pool plus on-chain gates: k-min, epoch root snapshots, minimum delay
+  pool-gate/             pure-Rust gate logic with unit tests (no Solana deps)
+circuits/withdraw/       Noir circuit: Merkle membership, nullifier, 64-bit fee range check (5 tests)
+client/                  Rust CLI: notes, tree sync, local proving, transactions
+server/
+  web-ui/                localhost web UI and orchestration server (holds secrets: demo only)
+  small-pool/            0.01 SOL demo server with relayer queue, fee, k gate and public-demo blocks
+deploy/                  Render deployment bundle for the public demo (root directory of the Render service)
+scripts/                 build, vk sync, attack tests, e2e, setup. scripts/analysis/ = chain analysis helpers
+third_party/             gnark-verifier-solana (vendored, Apache-2.0)
+docs/                    threat model, audit triage, design docs (see docs/README.md)
+archive/                 superseded scripts, experiments and old docs, kept for history (see docs/CLEANUP.md)
 ```
 
-> **Keamanan repo:** keypair, seed phrase, note, dan state wallet **tidak** di-commit
-> (lihat `.gitignore`). Semua kunci yang dipakai di pengujian ini hanya untuk devnet.
+## Build and test from a clean clone
 
-## Prinsip Desain
+Needs Rust, Noir (nargo 1.0.0-beta.22), Node 18+. Solana build tools and sunspot are only needed to build the program or prove.
 
-1. **Client-side proving** — secret note tidak pernah keluar dari device (tidak ada prover service).
-2. **Commitment–nullifier** — `Poseidon(secret, nullifier)` masuk Merkle tree on-chain; withdraw
-   memublikasikan nullifier hash + ZK proof membership, tanpa membuka leaf mana yang dibelanjakan.
-3. **Denominasi tetap 1 SOL** — anonymity set seragam ala Tornado.
-4. **Relayer minimal** — fee payer terpisah dari recipient; fee dienforce di dalam circuit.
-5. **Devnet-only** — setup trusted per-pool random, anonymity set kecil: bukan untuk produksi.
+```
+./scripts/run-tests.sh        # offline checks: gate unit tests, circuit tests, JS syntax, vk consistency
+```
 
-## Disclaimer
+On-chain steps (build, deploy, e2e) need the Solana toolchain and devnet SOL. See `scripts/build-program.sh`, `scripts/sync-vk.sh`, `scripts/attack-tests.sh`, `scripts/e2e-local.sh`.
 
-Ini alat riset/pendidikan di devnet. Privasi finansial adalah kebutuhan sah (sama seperti Zcash,
-Privacy Pools, dan SPL Confidential Transfers yang resmi di Solana), tapi deployment produksi
-menuntut audit kripto + kepatuhan hukum di yurisdiksi terkait.
+Known gap: `third_party/gnark-verifier-solana` has 8 unit tests that need fixture files (`src/test_files/*`) that are not in this repo. They are marked `#[ignore]`.
+
+## Safety notes
+
+- `build-program.sh` refuses to build a stub-verifier program unless `ALLOW_STUB_VERIFIER=1`. A stub accepts any proof. Never deploy that build.
+- The committed verification key comes from an insecure single-party test setup. Whoever ran the setup can forge proofs.
+- The web server holds note secrets and is not blind. The public demo blocks the dangerous routes. Do not expose `server/web-ui` to a network.
+- Keys, notes and wallet state are never committed (see `.gitignore`).

@@ -222,6 +222,7 @@ mod tests {
     use std::{fs::File, io};
 
     #[test]
+    #[ignore = "needs src/test_files fixtures, not in this repo"]
     fn test_parse_vk_no_commitment() -> io::Result<()> {
         // Open the test file
         let file = File::open("src/test_files/sum_a_b.vk")?;
@@ -241,6 +242,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "needs src/test_files fixtures, not in this repo"]
     fn test_parse_vk_commitment() -> io::Result<()> {
         // Open the test file
         let file = File::open("src/test_files/keccak_f1600.vk")?;

@@ -10,8 +10,8 @@ const { execFileSync, spawnSync, spawn } = require("child_process");
 
 const HOME = os.homedir();
 const ROOT = path.join(HOME, "privacy-solana");
-const WEBKEYS = path.join(ROOT, "web", "keys");
-const PUBLIC = path.join(ROOT, "web", "public");
+const WEBKEYS = path.join(ROOT, "server", "web-ui", "keys");
+const PUBLIC = path.join(ROOT, "server", "web-ui", "public");
 const SOLBIN = path.join(HOME, ".local/share/solana/install/active_release/bin");
 // Konfigurasi jaringan via env: LOCAL (default) atau DEVNET asli
 const RPC = process.env.RPC_URL || "http://127.0.0.1:8899";
@@ -32,7 +32,7 @@ const ENV = {
   RPC_URL: RPC,
 };
 
-// Wallet: env override (devnet: keys-devnet) atau default web/keys (local)
+// Wallet: env override (devnet: keys-devnet) atau default server/web-ui/keys (local)
 const PAYER = process.env.PAYER || path.join(WEBKEYS, "payer.json");
 const RELAYER = process.env.RELAYER || path.join(WEBKEYS, "relayer.json");
 const NOTES = process.env.NOTES || path.join(WEBKEYS, "notes.json");
@@ -585,7 +585,7 @@ const server = http.createServer(async (req, res) => {
         }
       });
       fs.writeFileSync(path.join(WEBKEYS, "truth.json"), JSON.stringify(truth));
-      const r = spawnSync("python3", ["-I", path.join(ROOT, "scripts/analyst-report.py"), path.join(WEBKEYS, "truth.json")], { encoding: "utf8", env: ENV });
+      const r = spawnSync("python3", ["-I", path.join(ROOT, "scripts/analysis/analyst-report.py"), path.join(WEBKEYS, "truth.json")], { encoding: "utf8", env: ENV });
       return json(res, 200, { report: (r.stdout + r.stderr).slice(-6000) });
     }
 
@@ -614,7 +614,7 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === "/api/graphtrace" && req.method === "GET") {
       const t = url.searchParams.get("targets") || "";
-      const r = spawnSync("python3", ["-I", path.join(ROOT, "scripts/graph_trace.py"), "--rpc", RPC, "--targets", t, "--depth", "3", "--min-amount", "0.0005", "--limit", "25"], { encoding: "utf8", env: ENV });
+      const r = spawnSync("python3", ["-I", path.join(ROOT, "scripts/analysis/graph_trace.py"), "--rpc", RPC, "--targets", t, "--depth", "3", "--min-amount", "0.0005", "--limit", "25"], { encoding: "utf8", env: ENV });
       return json(res, 200, { out: (r.stdout + r.stderr).slice(-4000) });
     }
 

@@ -1,7 +1,7 @@
 # Pengunci Implementasi — 6 Vektor Serangan & Statusnya
 
 > Analisis vektor serangan (analisis pengguna, Nov 2026) dipetakan ke status implementasi.
-> Matriks sumber: [04-produksi-blueprint.md](04-produksi-blueprint.md) §4; threat model: [01-threat-model.md](01-threat-model.md).
+> Matriks sumber: [04-produksi-blueprint.md](04-produksi-blueprint.md) §4; threat model: [THREAT-MODEL.md](THREAT-MODEL.md).
 
 ## 1. Toxic Waste — Trusted Setup Groth16 (MPC ceremony)
 

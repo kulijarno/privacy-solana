@@ -13,6 +13,7 @@ __pycache__/
 # JANGAN pernah commit file-file ini. Devnet keys pun tetap private.
 keys/
 keys-*/
+server/web-ui/keys/
 web/keys/
 *.key
 *.json.key

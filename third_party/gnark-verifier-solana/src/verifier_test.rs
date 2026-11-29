@@ -12,6 +12,7 @@ mod tests {
     };
 
     #[test]
+    #[ignore = "needs src/test_files fixtures, not in this repo"]
     fn test_verification_no_commitment() {
         const NR_INPUTS: usize = 1;
 
@@ -33,6 +34,7 @@ mod tests {
         assert!(res.is_ok())
     }
     #[test]
+    #[ignore = "needs src/test_files fixtures, not in this repo"]
     fn test_verification_with_commitment() {
         const NR_INPUTS: usize = 0;
 
@@ -55,6 +57,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "needs src/test_files fixtures, not in this repo"]
     fn test_verification_with_commitment_and_pw() {
         const NR_INPUTS: usize = 2;
 

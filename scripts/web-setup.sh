@@ -7,8 +7,8 @@ ROOT="$HOME/privacy-solana"
 cd "$ROOT"
 RPC="http://127.0.0.1:8899"
 SPC="$ROOT/client/target/release/spc"
-KEYW="$ROOT/web/keys/payer.json"
-mkdir -p "$ROOT/web/keys"
+KEYW="$ROOT/server/web-ui/keys/payer.json"
+mkdir -p "$ROOT/server/web-ui/keys"
 
 echo "==> [0] validator fresh"
 pkill -f solana-test-validator 2>/dev/null || true; sleep 1
@@ -40,18 +40,18 @@ solana program deploy target/deploy/shielded_pool.so --fee-payer "$KEYW" || { ec
 echo "PROG_ID=$PROG_ID"
 
 echo "==> [2] init pool + fund web wallets"
-if [ ! -f "$ROOT/web/keys/relayer.json" ]; then solana-keygen new -o "$ROOT/web/keys/relayer.json" --no-bip39-passphrase; fi
-$SPC --wallet "$KEYW" --keystore "$ROOT/web/keys/pool-notes.json" --rpc $RPC initialize || { echo "INIT FAIL"; exit 1; }
-solana transfer --from "$KEYW" "$(solana-keygen pubkey "$ROOT/web/keys/relayer.json")" 2 --allow-unfunded-recipient >/dev/null
+if [ ! -f "$ROOT/server/web-ui/keys/relayer.json" ]; then solana-keygen new -o "$ROOT/server/web-ui/keys/relayer.json" --no-bip39-passphrase; fi
+$SPC --wallet "$KEYW" --keystore "$ROOT/server/web-ui/keys/pool-notes.json" --rpc $RPC initialize || { echo "INIT FAIL"; exit 1; }
+solana transfer --from "$KEYW" "$(solana-keygen pubkey "$ROOT/server/web-ui/keys/relayer.json")" 2 --allow-unfunded-recipient >/dev/null
 echo "relayer funded: 2 SOL"
 
 echo "==> [3] rebuild client (commitment_hex + NoteCommit)"
 (cd client && cargo build --release 2>&1 | tail -1)
 
 echo "==> [4] smoke: new-note + deposit via spc"
-rm -f "$ROOT/web/keys/notes.json"
-$SPC --wallet "$KEYW" --keystore "$ROOT/web/keys/notes.json" --rpc $RPC new-note >/dev/null
-$SPC --wallet "$KEYW" --keystore "$ROOT/web/keys/notes.json" --rpc $RPC deposit --note 0 >/dev/null && echo "smoke deposit ✓"
+rm -f "$ROOT/server/web-ui/keys/notes.json"
+$SPC --wallet "$KEYW" --keystore "$ROOT/server/web-ui/keys/notes.json" --rpc $RPC new-note >/dev/null
+$SPC --wallet "$KEYW" --keystore "$ROOT/server/web-ui/keys/notes.json" --rpc $RPC deposit --note 0 >/dev/null && echo "smoke deposit ✓"
 sleep 3
-$SPC --wallet "$KEYW" --keystore "$ROOT/web/keys/notes.json" --rpc $RPC sync >/dev/null && echo "smoke sync ✓"
+$SPC --wallet "$KEYW" --keystore "$ROOT/server/web-ui/keys/notes.json" --rpc $RPC sync >/dev/null && echo "smoke sync ✓"
 echo "SELESAI PRE-SETUP."

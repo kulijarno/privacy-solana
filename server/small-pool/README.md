@@ -1,4 +1,4 @@
-# demo-small-pool (devnet only, test funds)
+# server/small-pool (devnet only, test funds)
 
 Web demo against the 0.01 SOL test pool (program Hga59ez3HtUJ3U8ndqHUgXBRq1u4Ah4TKfPXJ4fg17vS), with real ZK withdraw through a local prover (nargo + sunspot). Devnet only.
 
@@ -9,4 +9,4 @@ HONEST LIMITS
 - Splitting an amount into several notes leaks an amount pattern. sim/split-sim.py is a SIMULATION (not on-chain data) that measures this: at 60 users/hour and 1-3 h delays the attacker top-1 rises from 0.8% (single note) to 18.9% (split), and falls to 7.4% with per-note delay windows widened by 2 h.
 - Anonymity set on devnet is tiny. Do not claim untraceability.
 
-Run: see web/ start scripts for env; required env here: PROG_ID, POOL_NOTE_LAMPORTS=10000000, POOL_FEE_LAMPORTS=1000000, REAL_WITHDRAW=1, DEMO_CODE (access gate), RELAYER_KEYPAIRS (throwaway devnet keys, never commit).
+Run: see scripts/start-web-devnet.sh for env; required env here: PROG_ID, POOL_NOTE_LAMPORTS=10000000, POOL_FEE_LAMPORTS=1000000, REAL_WITHDRAW=1, DEMO_CODE (access gate), RELAYER_KEYPAIRS (throwaway devnet keys, never commit).
