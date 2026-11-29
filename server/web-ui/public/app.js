@@ -374,7 +374,7 @@ $("btnFaucet").onclick = async () => {
   alert(r.ok ? "5 SOL airdropped ✓" : "airdrop failed (rate limit?)");
   refreshWallet(); refreshStatus();
 };
-$("btnFreshRecip").onclick = () => {
+window.__fresh = () => {
   const kp = solanaWeb3.Keypair.generate();
   $("psRecipient").value = kp.publicKey.toString();
   localStorage.setItem("fresh_" + kp.publicKey.toString(), JSON.stringify(Array.from(kp.secretKey)));
@@ -384,7 +384,7 @@ $("btnPrivateSend").onclick = async () => {
   const amount = parseFloat($("psAmount").value || "0");
   if (!(amount > 0)) { alert("Enter an amount"); return; }
   if (!walletType) { alert("Connect a wallet first (top right)."); return; }
-  if (!recipient) { $("btnFreshRecip").onclick(); recipient = $("psRecipient").value.trim(); window.__freshAuto = recipient; }
+  if (!recipient) { window.__fresh(); recipient = $("psRecipient").value.trim(); window.__freshAuto = recipient; }
   const btn = $("btnPrivateSend");
   btn.disabled = true;
   try {

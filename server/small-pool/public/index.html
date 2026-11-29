@@ -213,7 +213,6 @@ button:hover:not(:disabled){transform:translate3d(0,-1px,0)}
 button:active:not(:disabled){transform:scale(.97)!important;box-shadow:none!important}
 button.primary:hover:not(:disabled){box-shadow:0 0 0 1px #fff}
 input:focus{outline:none;border-color:#fff;box-shadow:0 0 0 1px #fff}
-#btnFreshRecip{min-width:46px}
 .row{gap:10px}
 #psPreview{animation:fadein .3s var(--ease)}
 @keyframes fadein{from{opacity:0;transform:translate3d(0,6px,0)}to{opacity:1;transform:none}}
@@ -351,7 +350,6 @@ h1{margin-bottom:10px}
   <div class="step"><b>1</b>Recipient</div>
   <div class="row">
     <input id="psRecipient" placeholder="Address, or empty for a new one">
-    <button id="btnFreshRecip" title="new address">🎲</button>
   </div>
   <div class="step"><b>2</b>Amount</div>
   <input id="psAmount" type="number" min="0" step="0.001" value="0.035" style="min-width:110px"> <span class="hint" style="margin:0">SOL</span>
