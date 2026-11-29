@@ -147,6 +147,16 @@ td,th{border-bottom:1px solid #333}
 .bgbadge{display:inline-block;background:#fff;color:#000;font-size:11px;letter-spacing:.14em;padding:3px 8px;font-weight:bold}
 #bridgePanel button{width:100%;min-height:52px}
 @media (max-width:520px){.bgrow{grid-template-columns:1fr}.bgarrow{transform:rotate(90deg);text-align:center}}
+
+/* smooth stage: stacked panels, transform/opacity only */
+#stage{display:grid}
+#stage>.panel{grid-area:1/1;align-self:start;will-change:transform,opacity;backface-visibility:hidden;transform:translate3d(0,0,0);opacity:1;visibility:visible;transition:opacity .38s ease,transform .45s cubic-bezier(.22,1,.36,1),visibility 0s}
+#stage>.panel.off-l,#stage>.panel.off-r{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .3s ease,transform .45s cubic-bezier(.22,1,.36,1),visibility 0s linear .45s}
+#stage>.panel.off-l{transform:translate3d(-28px,0,0)}
+#stage>.panel.off-r{transform:translate3d(28px,0,0)}
+.seg-pill{transition:transform .42s cubic-bezier(.22,1,.36,1)!important;will-change:transform}
+.seg-btn{transition:color .25s ease!important}
+.enter{animation:none!important}
 .qbtn{width:22px;height:22px;padding:0;border-radius:50%;font-size:12px;line-height:1}
 .helptxt{display:none;font-size:12px;border:1px solid #444;padding:6px 10px;margin:6px 0;max-width:420px}.helptxt.on{display:block}
 .girl svg{transform-origin:50% 100%;animation:dance 1.6s ease-in-out infinite}
@@ -282,6 +292,7 @@ td,th{border-bottom:1px solid #333}
 <div class="sub"><span id="networkPill" class="pill"></span> <span id="progId" class="mono"></span> <button id="helpBtn" class="qbtn" title="info">?</button></div><div id="helpTxt" class="helptxt">Privacy here means unlinkability, not invisibility. Devnet, test funds only.</div>
 <div id="modeWrap"><div class="seg" role="tablist" aria-label="Mode"><span class="seg-pill" id="segPill"></span><button type="button" role="tab" id="tabSend" class="seg-btn on" aria-selected="true" aria-controls="sendPanel">Send</button><button type="button" role="tab" id="tabBridge" class="seg-btn" aria-selected="false" aria-controls="bridgePanel">Bridge</button></div></div>
 
+<div id="stage">
 <div class="panel" id="sendPanel">
   <h2>🔒 Send</h2>
   <div class="step"><b>1</b>Recipient</div>
@@ -301,7 +312,7 @@ td,th{border-bottom:1px solid #333}
   <pre id="psResult"></pre>
 </div>
 
-<div class="panel" id="bridgePanel" style="display:none">
+<div class="panel off-r" id="bridgePanel" aria-hidden="true" inert>
   <h2>Bridge <span class="bgbadge">COMING SOON</span></h2>
   <div class="bgrow"><div class="bgbox"><small>FROM</small>Another chain</div><div class="bgarrow">→</div><div class="bgbox"><small>TO</small>Solana devnet</div></div>
   <ol class="bgsteps"><li>Lock funds on the source chain</li><li>Prove the lock</li><li>Receive privately on Solana</li></ol>
@@ -309,6 +320,7 @@ td,th{border-bottom:1px solid #333}
   <div class="hint" style="margin-top:10px">Design document only. Nothing here moves funds between chains.</div>
 </div>
 
+</div>
 <div id="legacy" hidden aria-hidden="true" style="display:none">
 <div class="panel">
   <h2>1 · Wallet</h2>
@@ -393,10 +405,12 @@ td,th{border-bottom:1px solid #333}
 
 <div id="txpop"><div class="box"><h3 id="txtitle">✓ Transactions</h3><div id="txlist"></div><button id="txclose" class="primary">Close</button></div></div>
 <script>
-(function(){var ts=document.getElementById('tabSend'),tb=document.getElementById('tabBridge'),pill=document.getElementById('segPill');
-function set(m){var b=m==='bridge';ts.classList.toggle('on',!b);tb.classList.toggle('on',b);ts.setAttribute('aria-selected',!b);tb.setAttribute('aria-selected',b);ts.tabIndex=b?-1:0;tb.tabIndex=b?0:-1;pill.style.transform=b?'translateX(100%)':'none';var s=document.getElementById('sendPanel'),r=document.getElementById('bridgePanel');s.style.display=b?'none':'';r.style.display=b?'':'none';(b?r:s).classList.remove('enter');void (b?r:s).offsetWidth;(b?r:s).classList.add('enter')}
+(function(){var ts=document.getElementById('tabSend'),tb=document.getElementById('tabBridge'),pill=document.getElementById('segPill'),s=document.getElementById('sendPanel'),r=document.getElementById('bridgePanel');
+function hide(el,cls){el.classList.remove('off-l','off-r');el.classList.add(cls);el.setAttribute('aria-hidden','true');el.setAttribute('inert','')}
+function show(el){el.classList.remove('off-l','off-r');el.removeAttribute('aria-hidden');el.removeAttribute('inert')}
+function set(m){var b=m==='bridge';ts.classList.toggle('on',!b);tb.classList.toggle('on',b);ts.setAttribute('aria-selected',!b);tb.setAttribute('aria-selected',b);ts.tabIndex=b?-1:0;tb.tabIndex=b?0:-1;pill.style.transform=b?'translate3d(100%,0,0)':'translate3d(0,0,0)';if(b){hide(s,'off-l');show(r)}else{hide(r,'off-r');show(s)}}
 ts.onclick=function(){set('send')};tb.onclick=function(){set('bridge')};
-[ts,tb].forEach(function(el){el.onkeydown=function(e){if(e.key==='ArrowRight'){set('bridge');tb.focus()}else if(e.key==='ArrowLeft'){set('send');ts.focus()}}});set('send')})();
+[ts,tb].forEach(function(el){el.onkeydown=function(e){if(e.key==='ArrowRight'){set('bridge');tb.focus()}else if(e.key==='ArrowLeft'){set('send');ts.focus()}}});window.__setMode=set})();
 document.getElementById('helpBtn').onclick=function(){document.getElementById('helpTxt').classList.toggle('on')};
 window.showTxPopup=function(r){var c=location.href.indexOf('x')>=0,l=document.getElementById('txlist');l.textContent='';
 function add(t,s){var d=document.createElement('div');d.className='lbl';d.textContent=t;l.appendChild(d);var a=document.createElement('a');a.href='https://solscan.io/tx/'+encodeURIComponent(s)+'?cluster=devnet';a.target='_blank';a.rel='noopener';a.textContent=s;l.appendChild(a)}
