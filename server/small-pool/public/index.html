@@ -157,6 +157,25 @@ td,th{border-bottom:1px solid #333}
 .seg-pill{transition:transform .42s cubic-bezier(.22,1,.36,1)!important;will-change:transform}
 .seg-btn{transition:color .25s ease!important}
 .enter{animation:none!important}
+
+/* network selector (devnet only) */
+#wbar{display:block}
+#wrow{display:flex;gap:8px;align-items:stretch;justify-content:flex-end}
+#netsel{position:relative}
+#netbtn{display:flex;align-items:center;gap:7px;min-height:40px;padding:9px 12px;font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+#netdot{width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+#netbtn .caret{font-size:10px;transition:transform .25s cubic-bezier(.22,1,.36,1)}
+#netsel.open .caret{transform:rotate(180deg)}
+#netmenu{position:absolute;right:0;top:calc(100% + 6px);min-width:240px;background:#000;border:1px solid #fff;opacity:0;visibility:hidden;transform:translate3d(0,-6px,0);transition:opacity .2s ease,transform .3s cubic-bezier(.22,1,.36,1),visibility 0s linear .3s}
+#netsel.open #netmenu{opacity:1;visibility:visible;transform:none;transition:opacity .2s ease,transform .3s cubic-bezier(.22,1,.36,1),visibility 0s}
+.nopt{padding:11px 12px;font-size:13px;letter-spacing:.08em;cursor:pointer;border-bottom:1px solid #222}
+.nopt small{display:block;font-size:10px;letter-spacing:.04em;color:#9a9a9a;margin-top:2px;text-transform:none}
+.nopt.on{background:#fff;color:#000}.nopt.on small{color:#444}
+.nopt.dis{opacity:.45;cursor:not-allowed}
+.nopt:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+#wmenu{position:absolute;right:0;top:calc(100% + 6px)}
+@media (max-width:520px){#netbtn{padding:8px 9px;font-size:11px}#netmenu{min-width:0;width:200px;right:auto;left:0}}
+html{overflow-x:hidden}
 .qbtn{width:22px;height:22px;padding:0;border-radius:50%;font-size:12px;line-height:1}
 .helptxt{display:none;font-size:12px;border:1px solid #444;padding:6px 10px;margin:6px 0;max-width:420px}.helptxt.on{display:block}
 .girl svg{transform-origin:50% 100%;animation:dance 1.6s ease-in-out infinite}
@@ -284,12 +303,13 @@ td,th{border-bottom:1px solid #333}
 </g></g>
 </svg></div>
 
-<div id="wbar"><button id="wbtn" class="primary"><span id="wdot"></span><span id="wtxt">Connect Phantom</span></button>
+<div id="wbar"><div id="wrow"><div id="netsel"><button type="button" id="netbtn" aria-haspopup="listbox" aria-expanded="false"><span id="netdot"></span><span id="networkPill">devnet</span><span class="caret">▾</span></button>
+<div id="netmenu" role="listbox" aria-label="Network"><div role="option" aria-selected="true" class="nopt on" id="optDev" tabindex="0">Devnet<small>Working. Test funds only.</small></div><div role="option" aria-disabled="true" class="nopt dis" id="optMain" title="Mainnet: not available yet. Unaudited, insecure test setup.">Mainnet<small>Not available yet. Unaudited, insecure test setup.</small></div></div></div>
+<button id="wbtn" class="primary"><span id="wdot"></span><span id="wtxt">Connect Phantom</span></button></div>
 <div id="wmenu"><div class="wm-row"><span class="lbl">ADDRESS</span><span id="wmaddr" class="mono"></span></div><div class="wm-row"><span class="lbl">BALANCE</span><span id="wmbal"></span></div><button id="wmcopy">Copy address</button><button id="wmdisc">Disconnect</button></div></div>
 <div id="wmodal"><div class="box"><h3>Connect wallet</h3><div id="wmsg"></div><a id="wget" class="wopt" target="_blank" rel="noopener" href="https://phantom.com/download">Install Phantom</a><button id="wbrowser" class="wopt">Use a browser wallet (devnet, one click)</button><button id="wclose">Close</button></div></div>
 <h1>🔒 Private Send — Solana</h1>
-<div class="tag">ANONYMOUS · WHITE HAT · DEVNET</div><br>
-<div class="sub"><span id="networkPill" class="pill"></span> <span id="progId" class="mono"></span> <button id="helpBtn" class="qbtn" title="info">?</button></div><div id="helpTxt" class="helptxt">Privacy here means unlinkability, not invisibility. Devnet, test funds only.</div>
+<div class="sub"><span id="progId" class="mono"></span> <button id="helpBtn" class="qbtn" title="info">?</button></div><div id="helpTxt" class="helptxt">Privacy here means unlinkability, not invisibility. Devnet, test funds only.</div>
 <div id="modeWrap"><div class="seg" role="tablist" aria-label="Mode"><span class="seg-pill" id="segPill"></span><button type="button" role="tab" id="tabSend" class="seg-btn on" aria-selected="true" aria-controls="sendPanel">Send</button><button type="button" role="tab" id="tabBridge" class="seg-btn" aria-selected="false" aria-controls="bridgePanel">Bridge</button></div></div>
 
 <div id="stage">
@@ -418,6 +438,15 @@ r.deposits.forEach(function(s,i){add('DEPOSIT'+(r.deposits.length>1?' '+(i+1):''
 if(r.simulated){var d=document.createElement('div');d.className='lbl';d.textContent='WITHDRAW: simulated (public demo), no tx';l.appendChild(d)}
 document.getElementById('txpop').classList.add('on')};
 document.getElementById('txclose').onclick=function(){document.getElementById('txpop').classList.remove('on')};
+</script>
+<script>
+(function(){var sel=document.getElementById('netsel'),btn=document.getElementById('netbtn'),dis=document.getElementById('optMain');
+function set(o){sel.classList.toggle('open',o);btn.setAttribute('aria-expanded',o)}
+btn.onclick=function(e){e.stopPropagation();set(!sel.classList.contains('open'))};
+document.getElementById('optDev').onclick=function(){set(false)};
+dis.onclick=function(e){e.stopPropagation()};
+document.addEventListener('click',function(){set(false)});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false)});
+})();
 </script>
 <script src="/vendor/buffer.min.js"></script>
 <script src="/vendor/solana-web3.js"></script>
