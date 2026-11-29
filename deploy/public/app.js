@@ -13,11 +13,17 @@ const $ = (id) => document.getElementById(id);
 const hexToBytes = (hex) => new Uint8Array(hex.match(/.{1,2}/g).map((b) => parseInt(b, 16)));
 const bufHex = (buf) => Array.from(buf).map((b) => b.toString(16).padStart(2, "0")).join("");
 
+const ACCESS_CODE = new URLSearchParams(location.search).get("code") || localStorage.getItem("pp_code") || "";
+if (new URLSearchParams(location.search).get("code")) localStorage.setItem("pp_code", ACCESS_CODE);
 async function api(path, body, method = "GET") {
-  const opt = { method, headers: { "Content-Type": "application/json" } };
+  const opt = { method, headers: { "Content-Type": "application/json" }, credentials: "same-origin" };
   if (body) opt.body = JSON.stringify(body);
-  const r = await fetch(path, opt);
-  return { status: r.status, ...(await r.json().catch(() => ({}))) };
+  const url = ACCESS_CODE ? path + (path.includes("?") ? "&" : "?") + "code=" + encodeURIComponent(ACCESS_CODE) : path;
+  let r;
+  try { r = await fetch(url, opt); } catch (e) { return { status: 0, ok: false, error: "tidak bisa menghubungi server (" + (e.message || e) + "). Link sementara mungkin mati — minta link baru." }; }
+  const txt = await r.text(); let j = {};
+  try { j = JSON.parse(txt); } catch { j = { error: "server membalas HTTP " + r.status + " bukan JSON" + (r.status === 403 ? " (kode akses tidak valid/hilang — buka link lengkap dengan ?code=…)" : r.status >= 500 ? " (server/tunnel bermasalah, coba lagi sebentar lagi)" : "") }; }
+  return { status: r.status, ...j };
 }
 
 // ---------- status ----------
@@ -38,7 +44,12 @@ async function refreshStatus() {
   // MODE DEMO PUBLIK: deposit SUNGGUHAN (devnet), withdraw = SIMULASI berlabel jelas
   // (proving key hanya ada di PC pemilik). Tidak ada wallet bernilai di balik demo.
   if (IS_DEMO) {
-    $("btnPrivateSend").textContent = "🔒 Kirim Privat (demo: withdraw disimulasikan)";
+    $("btnPrivateSend").textContent = "🔒 Kirim Privat (dimatikan di host demo)";
+    $("btnPrivateSend").disabled = true;
+    const bn = document.createElement("div");
+    bn.className = "warn"; bn.style.cssText = "margin:10px 0;padding:10px;border:2px solid #d9822b;border-radius:8px";
+    bn.innerHTML = "⚠ <b>HOST DEMO (tanpa prover).</b> Di sini withdraw sungguhan <b>tidak tersedia</b> (server gratis tidak sanggup membuat proof). Agar dana devnet tidak tersangkut, <b>deposit dimatikan</b> di host ini. Untuk kirim sungguhan, jalankan versi dengan prover (PC atau host berprover). Halaman ini hanya untuk melihat tampilan dan alur.";
+    const anchor = $("btnPrivateSend").parentNode; anchor.parentNode.insertBefore(bn, anchor);
   }
   updatePreview();
   return s;
@@ -122,7 +133,9 @@ async function signAndSend(instructions) {
     for (const ix of instructions) tx.add(ix);
     // FIX v9: argumen kedua [conn] BUKAN API Phantom — Phantom menolak dengan
     // "Missing or invalid parameters" sebelum popup tanda tangan muncul.
-    const { signature } = await window.phantom.solana.signAndSendTransaction(tx);
+    // v10: tanda tangan di Phantom, kirim lewat RPC DEVNET kita sendiri — tidak bergantung pada jaringan yang dipilih di Phantom.
+    const signed = await window.phantom.solana.signTransaction(tx);
+    const signature = await conn.sendRawTransaction(signed.serialize());
     await conn.confirmTransaction(signature, "confirmed");
     return signature;
   }
@@ -131,6 +144,7 @@ async function signAndSend(instructions) {
 
 // ---------- vault server deposits (keypad) ----------
 async function depositServer(noteIdx) {
+  if (IS_DEMO) throw new Error("Deposit dimatikan di host demo.");
   const r = await api("/api/deposit/server", { noteIndex: noteIdx }, "POST");
   if (!r.ok) throw new Error((r.out || "deposit server gagal").slice(-200));
   return r.sig;
@@ -142,26 +156,29 @@ async function depositServer(noteIdx) {
 // Versi lama mengirim transfer + instruksi = wallet terdebit 2 SOL untuk 1 note;
 // 1 SOL tersangkut di vault tanpa commitment (tidak bisa di-withdraw siapa pun).
 // Terbukti di devnet 2026-11-28: tx 3kn9SNVmW… mendebit 2.000005 SOL, 1 leaf.
-async function depositNote(noteIdx) {
-  const prep = await api("/api/deposit/prep", { noteIndex: noteIdx }, "POST");
-  if (!prep.commitment) throw new Error(prep.error || "commitment belum tersimpan");
-  const pool = new solanaWeb3.PublicKey(prep.poolPda);
-  const prog = new solanaWeb3.PublicKey(prep.programId);
+async function depositNote(noteIdx) { return depositNotes([noteIdx]); }
+// v6: SEMUA deposit dalam SATU transaksi => satu kali approve di wallet (total = n x note).
+async function depositNotes(noteIdxs) {
+  if (IS_DEMO) throw new Error("Deposit dimatikan di host demo: withdraw sungguhan tidak tersedia di sini, dana bisa tersangkut. Jalankan versi dengan prover.");
   const payerPk = new solanaWeb3.PublicKey(activePk());
   const disc = new Uint8Array((await crypto.subtle.digest("SHA-256", new TextEncoder().encode("global:deposit"))).slice(0, 8));
-  const data = new Uint8Array(8 + 32);
-  data.set(disc, 0); data.set(hexToBytes(prep.commitment), 8);
-  const ixs = [
-    new solanaWeb3.TransactionInstruction({
-      programId: prog,
+  const ixs = [solanaWeb3.ComputeBudgetProgram.setComputeUnitLimit({ units: 40000 * noteIdxs.length + 20000 })];
+  for (const noteIdx of noteIdxs) {
+    const cached = window.__prep && window.__prep.notes.find((x) => x.index === noteIdx);
+    const prep = cached ? { commitment: cached.commitment_hex, programId: window.__prep.programId, poolPda: window.__prep.poolPda } : await api("/api/deposit/prep", { noteIndex: noteIdx }, "POST");
+    if (!prep.commitment) throw new Error(prep.error || "commitment belum tersimpan");
+    const data = new Uint8Array(8 + 32);
+    data.set(disc, 0); data.set(hexToBytes(prep.commitment), 8);
+    ixs.push(new solanaWeb3.TransactionInstruction({
+      programId: new solanaWeb3.PublicKey(prep.programId),
       keys: [
-        { pubkey: pool, isSigner: false, isWritable: true },
+        { pubkey: new solanaWeb3.PublicKey(prep.poolPda), isSigner: false, isWritable: true },
         { pubkey: payerPk, isSigner: true, isWritable: true },
         { pubkey: solanaWeb3.SystemProgram.programId, isSigner: false, isWritable: false },
       ],
       data,
-    }),
-  ];
+    }));
+  }
   return signAndSend(ixs);
 }
 
@@ -227,35 +244,44 @@ function shuffleArr(v) {
 const sleepSec = (s) => new Promise((r) => setTimeout(r, s * 1000));
 const randBetween = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
+const MAX_NOTES = 10; // batas per-kirim: jaga pola jumlah + waktu tetap wajar
 window.__depSigs = [];
 async function privateSend(recipient, solAmount, useJitter) {
   window.__depSigs = [];
   const log = (s) => { $("psResult").textContent = s; };
+  if (!activePk()) throw new Error("Wallet belum terhubung. Tekan Connect Phantom (kanan atas) dulu.");
+  try { new solanaWeb3.PublicKey(recipient); } catch { throw new Error("Alamat penerima bukan address Solana yang valid (kosongkan untuk alamat baru otomatis)."); }
   // sanity: self-send merusak privasi (link A→A tetap terbaca sebagai milikmu)
   if (recipient === activePk()) throw new Error("wallet B = wallet pengirim — tidak ada privasi. Pakai address lain (🎲).");
-  const n = Math.floor(solAmount * 1e9 / NOTE_LAMPORTS);
-  if (n < 1) throw new Error("jumlah di bawah 1 note");
-  const indexes = [];
-  for (let k = 0; k < n; k++) {
-    const r = await api("/api/note/new", {}, "POST");
-    if (!r.ok) throw new Error("note baru gagal: " + (r.out || ""));
-    indexes.push(r.index);
-  }
-  log(`✓ ${n} note dibuat. Deposit ${n} × ${fmtSol(NOTE_LAMPORTS)} SOL dari wallet-mu…`);
-  for (let k = 0; k < n; k++) {
-    log(`deposit ${k + 1}/${n}… (approve di wallet-mu)`);
-    const sig = await depositNote(indexes[k]);
-    window.__depSigs.push(sig);
-    log(`✓ deposit ${k + 1}/${n}: ${sig}`);
-    if (useJitter && k < n - 1) { const d = randBetween(5, 20); log(`jitter ${d}s (pola waktu acak)…`); await sleepSec(d); }
-  }
+  try { await refreshStatus(); } catch {}
+  const n = Math.min(MAX_NOTES, Math.floor(Math.round(solAmount * 1e9) / NOTE_LAMPORTS));
+  if (n < 1) throw new Error("jumlah di bawah " + fmtSol(NOTE_LAMPORTS) + " SOL");
+  // preflight: saldo DEVNET wallet terpilih (bukan mainnet) harus cukup
+  try {
+    const bal = await new solanaWeb3.Connection(RPC, "confirmed").getBalance(new solanaWeb3.PublicKey(activePk()));
+    const need = n * NOTE_LAMPORTS + 30000 * n;
+    if (bal < need) throw new Error(`saldo DEVNET wallet ini ${fmtSol(bal)} SOL, butuh sekitar ${fmtSol(need)} SOL. Isi lewat https://faucet.solana.com (pilih Devnet) dan pastikan Phantom di jaringan Devnet.`);
+  } catch (e) { if (/saldo DEVNET/.test(e.message)) throw e; }
+  let nb = await api("/api/note/newbatch", { count: n }, "POST");
+  if (!nb.ok) { await sleepSec(3); nb = await api("/api/note/newbatch", { count: n }, "POST"); }
+  if (!nb.ok) throw new Error("note baru gagal: " + (nb.error || ("HTTP " + nb.status)));
+  const indexes = nb.notes.map((x) => x.index);
+  localStorage.setItem("pp_pending", JSON.stringify({ stage: "created", indexes, recipient, ts: Date.now() }));
+  window.__prep = nb;
+  log(`✓ ${n} note dibuat.`);
+  log(`Approve SEKALI di wallet: ${n} note × ${fmtSol(NOTE_LAMPORTS)} = ${fmtSol(n * NOTE_LAMPORTS)} SOL total (devnet) dalam 1 transaksi…`);
+  const dsig = await depositNotes(indexes);
+  window.__depSigs.push(dsig);
+  localStorage.setItem("pp_pending", JSON.stringify({ stage: "deposited", indexes, recipient, dsig, ts: Date.now() }));
+  log(`✓ ${n} deposit dalam 1 transaksi: ${dsig}`);
   await api("/api/sync", {}, "POST");
   const order = shuffleArr([...indexes]);
   const jobs = [];
   for (let k = 0; k < n; k++) {
-    const d = randBetween(WD_RANGE[0], WD_RANGE[1]) + k * randBetween(15, 45);
+    const d = randBetween(WD_RANGE[0], WD_RANGE[1] + (WD_RANGE[1] - WD_RANGE[0]) * (n - 1)); // jeda INDEPENDEN per note, jendela melebar per note tambahan (simulasi: top-1 turun 18.9%→7.4% di 60 user/jam)
     const r = await scheduleWithdraw(order[k], recipient, d);
     jobs.push({ jobId: r.jobId, etaSec: r.etaSec, simulated: !!r.simulated });
+    localStorage.setItem("pp_pending", JSON.stringify({ stage: "scheduled", indexes, recipient, dsig, jobIds: jobs.map((x) => x.jobId), ts: Date.now() }));
     log(`✓ withdraw ${k + 1}/${n} terjadwal: mulai dalam ~${r.etaSec}s (jeda acak = privasi waktu)${r.simulated ? " [SIMULASI di demo]" : ""}…`);
   }
   const results = [];
@@ -270,6 +296,7 @@ async function privateSend(recipient, solAmount, useJitter) {
     results.push(j);
     if (j.status === "error") throw new Error("withdraw ditolak on-chain" + (j.errorCode ? ": " + j.errorCode : "") + (j.error ? " — " + j.error.slice(0, 160) : ""));
   }
+  localStorage.removeItem("pp_pending");
   return results;
 }
 
@@ -282,14 +309,15 @@ function updatePreview() {
   if (!el) return;
   const raw = parseFloat($("psAmount").value || "0");
   const recipient = $("psRecipient") ? $("psRecipient").value.trim() : "";
-  if (!(raw > 0)) { el.innerHTML = `<span class="warn">Masukkan jumlah dalam SOL. Program ini berdenominasi tetap: 1 note = ${fmtSol(NOTE_LAMPORTS)} SOL.</span>`; return; }
-  const n = Math.floor(raw * 1e9 / NOTE_LAMPORTS);
-  if (n < 1) { el.innerHTML = `<span class="bad">Di bawah 1 note (${fmtSol(NOTE_LAMPORTS)} SOL) — tidak bisa dikirim. Denominasi tetap: program immutable, tanpa kembalian.</span>`; return; }
+  if (!(raw > 0)) { el.innerHTML = ""; return; }
+  const nAll = Math.floor(Math.round(raw * 1e9) / NOTE_LAMPORTS);
+  const n = Math.min(MAX_NOTES, nAll);
+  if (n < 1) { el.innerHTML = `<span class="bad">Minimal ${fmtSol(NOTE_LAMPORTS)} SOL.</span>`; return; }
   const gross = n * NOTE_LAMPORTS;
   const fee = n * FEE_LAMPORTS;
   const net = n * (NOTE_LAMPORTS - FEE_LAMPORTS);
   const dust = Math.round(raw * 1e9) - gross;
-  const dustTxt = dust > 0 ? `<div class="warn">⚠ ${fmtSol(dust)} SOL tidak terkirim (dibulatkan ke kelipatan note; TIDAK dipotong dari saldomu).</div>` : "";
+  const dustTxt = dust > 0 ? `<div class="hint">Sisa ${fmtSol(dust)} SOL tetap di walletmu (otomatis, tidak disentuh)${nAll > MAX_NOTES ? " — maks " + MAX_NOTES + " note/kirim" : ""}.</div>` : "";
   const demoTxt = IS_DEMO ? `<div class="warn">MODE DEMO: deposit benar-benar terjadi (devnet), langkah withdraw <b>DISIMULASIKAN</b> dan diberi label jelas — proving key hanya ada di PC pemilik. Note dibuat di server demo: anggap devnet SOL-nya hilang, jangan pakai untuk apa pun yang berharga.</div>` : "";
   el.innerHTML = `<div class="ok">✓ ${n} note × ${fmtSol(NOTE_LAMPORTS)} SOL = ${fmtSol(gross)} SOL dideposit dari wallet-mu</div>
     <div>Fee relayer: −${fmtSol(fee)} SOL (dipotong otomatis dari jumlah kirim)</div>
@@ -311,6 +339,7 @@ async function doDeposit(noteIdx) {
 $("btnBrowser").onclick = async () => {
   const isNew = !browserKeypair();
   if (!browserKeypair()) createBrowserWallet();
+  BROWSER_KP = BROWSER_KP || browserKeypair();
   walletType = "browser";
   saveWalletState();
   if (isNew) await api("/api/airdrop", { address: activePk() }, "POST");
@@ -351,11 +380,11 @@ $("btnFreshRecip").onclick = () => {
   localStorage.setItem("fresh_" + kp.publicKey.toString(), JSON.stringify(Array.from(kp.secretKey)));
 };
 $("btnPrivateSend").onclick = async () => {
-  const recipient = $("psRecipient").value.trim();
+  let recipient = $("psRecipient").value.trim();
   const amount = parseFloat($("psAmount").value || "0");
-  if (!recipient) { alert("isi address wallet B"); return; }
-  if (!(amount > 0)) { alert("jumlah minimal 1 note"); return; }
-  if (!walletType) { alert("connect wallet dulu"); return; }
+  if (!(amount > 0)) { alert("isi jumlah"); return; }
+  if (!walletType) { alert("Connect wallet dulu (tombol kanan atas)."); return; }
+  if (!recipient) { $("btnFreshRecip").onclick(); recipient = $("psRecipient").value.trim(); window.__freshAuto = recipient; }
   const btn = $("btnPrivateSend");
   btn.disabled = true;
   try {
@@ -370,10 +399,15 @@ $("btnPrivateSend").onclick = async () => {
     const anySim = results.some((j) => j.status === "simulated");
     $("psResult").innerHTML = `<span class="${anySim ? "warn" : "ok"}">${anySim ? "⚠ ALUR SELESAI — deposit NYATA, withdraw DISIMULASIKAN" : `✓ PRIVATE SEND SELESAI → B menerima ${net} SOL`}</span><br>${rows}
       <div class="hint">🔑 Note tersimpan ${IS_DEMO ? "di server demo (sementara)" : "lokal"} — bukti kepemilikan. Solscan: deposit dan withdraw TIDAK saling terhubung.</div>`;
+    if (window.__freshAuto === recipient) {
+      const sk = localStorage.getItem("fresh_" + recipient);
+      $("psResult").innerHTML += `<div class="warn">Penerima = alamat baru otomatis <span class="mono">${recipient}</span>. Simpan kuncinya (satu-satunya salinan): <a id="dlkey" href="data:application/json;charset=utf-8,${encodeURIComponent(sk)}" download="penerima-${recipient.slice(0, 6)}.json">unduh kunci</a> (impor ke Phantom).</div>`;
+    }
     refreshNotes();
     if (window.showTxPopup) window.showTxPopup({ deposits: window.__depSigs.slice(), withdraws: results.filter((j) => j.status !== "simulated" && j.sig).map((j) => j.sig), simulated: anySim, net });
   } catch (e) {
     $("psResult").innerHTML = `<span class="bad">✗ ${e.message || e}</span>`;
+    try { const st = JSON.parse(localStorage.getItem("pp_pending") || "null"); if (st && st.stage === "deposited") { $("psResult").innerHTML += `<div class="warn">Deposit sudah masuk, dana aman. Melanjutkan otomatis…</div>`; setTimeout(resumePending, 1500); } } catch {}
   } finally {
     btn.disabled = false;
   }
@@ -595,3 +629,30 @@ async function autoReconnect() {
   bindStealthUI();
   setInterval(refreshAnonSet, 60000);
 })();
+
+
+// v6: pulihkan kirim yang terputus (halaman ditutup/refresh/error setelah deposit): jadwalkan sisa & lanjut polling.
+async function resumePending() {
+  let st; try { st = JSON.parse(localStorage.getItem("pp_pending") || "null"); } catch {}
+  if (!st || (st.stage !== "deposited" && st.stage !== "scheduled")) return;
+  const el = $("psResult"); const say = (t) => { el.textContent = t; };
+  try {
+    await refreshStatus();
+    let jobIds = st.jobIds || [];
+    if (st.stage === "deposited") {
+      say("Melanjutkan kirim yang terputus: menjadwalkan withdraw…");
+      for (const idx of shuffleArr([...st.indexes])) {
+        const r = await scheduleWithdraw(idx, st.recipient, randBetween(WD_RANGE[0], WD_RANGE[1] + (WD_RANGE[1] - WD_RANGE[0]) * (st.indexes.length - 1)));
+        jobIds.push(r.jobId);
+      }
+      localStorage.setItem("pp_pending", JSON.stringify({ ...st, stage: "scheduled", jobIds }));
+    }
+    const results = [];
+    for (const id of jobIds) { say(`menunggu withdraw (${results.length + 1}/${jobIds.length})…`); results.push(await pollWithdraw(id)); }
+    localStorage.removeItem("pp_pending");
+    const sigs = results.filter((j) => j.sig).map((j) => j.sig);
+    if (window.showTxPopup) window.showTxPopup({ deposits: st.dsig ? [st.dsig] : [], withdraws: sigs, simulated: false, net: fmtSol(sigs.length * (NOTE_LAMPORTS - FEE_LAMPORTS)) });
+    say(`✓ kirim yang terputus SELESAI: ${sigs.length} withdraw ke ${st.recipient}`);
+  } catch (e) { say("✗ pemulihan gagal: " + (e.message || e) + " (data kirim tetap tersimpan, muat ulang untuk coba lagi)"); }
+}
+setTimeout(resumePending, 1500);
