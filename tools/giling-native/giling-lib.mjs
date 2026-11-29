@@ -48,3 +48,13 @@ export function ix({root,nfs,ocs,pubIn,pubOut,rh,proof,memo,recipient,relayer}){
  const data=Buffer.concat([disc,le(root),le(nfs[0]),le(nfs[1]),le(ocs[0]),le(ocs[1]),u64(pubIn),u64(pubOut),le(rh),vec(proof),vec(memo)]);
  const nfp=(n)=>PublicKey.findProgramAddressSync([Buffer.from('nf'),le(n)],PID)[0];
  return new TransactionInstruction({programId:PID,data,keys:[{pubkey:POOL,isSigner:false,isWritable:true},{pubkey:nfp(nfs[0]),isSigner:false,isWritable:true},{pubkey:nfp(nfs[1]),isSigner:false,isWritable:true},{pubkey:recipient,isSigner:false,isWritable:true},{pubkey:relayer,isSigner:true,isWritable:true},{pubkey:SystemProgram.programId,isSigner:false,isWritable:false}]});}
+export async function syncTree(conn){
+ const evs=[];let before;
+ for(;;){const sigs=await conn.getSignaturesForAddress(POOL,{before,limit:1000});if(!sigs.length)break;
+  for(const s of sigs){if(s.err)continue;const t=await conn.getTransaction(s.signature,{maxSupportedTransactionVersion:0});
+   for(const l of t.meta.logMessages||[]){if(!l.startsWith('Program data: '))continue;const b=Buffer.from(l.slice(14),'base64');
+    const d=createHash('sha256').update('event:TransactEvent').digest().subarray(0,8);if(!b.subarray(0,8).equals(d))continue;
+    evs.push({sig:s.signature,nf0:unle(b.subarray(8,40)),nf1:unle(b.subarray(40,72)),oc0:unle(b.subarray(72,104)),oc1:unle(b.subarray(104,136)),idx:Number(b.readBigUInt64LE(136)),memo:b.subarray(148+4-4+4)})}}
+  before=sigs[sigs.length-1].signature;if(sigs.length<1000)break}
+ evs.sort((a,b)=>a.idx-b.idx);const tree=new Tree();for(const e of evs){tree.leaves[e.idx]=e.oc0;tree.leaves[e.idx+1]=e.oc1}
+ return{tree,evs}}
