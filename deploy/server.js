@@ -170,7 +170,8 @@ const RELAYER_PATHS = (process.env.RELAYER_KEYPAIRS || "").split(",").map((s) =>
 if (!RELAYER_PATHS.length) RELAYER_PATHS.push(RELAYER);
 // Gate efektif-K: withdraw DITAHAN sampai anonymity set >= K_MIN (0 = nonaktif;
 // produksi disarankan 10+). Fee SERAGAM untuk semua withdraw (output identik).
-const K_MIN = parseInt(process.env.POOL_K_MIN || "0", 10);
+// default K_MIN: 0 hanya untuk uji cepat devnet (DEVNET_FAST_QUEUE=1); mode nyata (jeda jam-an) default 10
+const K_MIN = parseInt(process.env.POOL_K_MIN || (process.env.DEVNET_FAST_QUEUE === "1" ? "0" : "10"), 10);
 const MIN_RELAYER = parseInt(process.env.MIN_RELAYER_LAMPORTS || "3000000", 10);
 const PROVE_EST = parseInt(process.env.PROVE_EST_SEC || "30", 10);
 const WQ = new Map(); let WQ_SEQ = 1; let RUNNING = 0;
@@ -298,6 +299,11 @@ const server = http.createServer(async (req, res) => {
     } else if (!cookie.split(";").some((c) => c.trim() === `demo=${DEMO_CODE}`)) {
       res.writeHead(403, { "Content-Type": "text/html; charset=utf-8" });
       return res.end("<h3>Demo privat — butuh kode akses.</h3><p>Minta link lengkap ke pemilik demo.</p>");
+    }
+    // Host demo (tanpa prover): blok juga endpoint yang membuat deposit/note, menjalankan perintah server, atau membaca file wallet.
+    const DEMO_ONLY_BLOCKED = ["/api/deposit/prep", "/api/note/new", "/api/note/newbatch", "/api/graphtrace", "/api/analyst", "/api/verdict", "/api/bw/restore", "/api/ui-state"];
+    if (!process.env.REAL_WITHDRAW && DEMO_ONLY_BLOCKED.includes(url.pathname)) {
+      return json(res, 403, { error: "dinonaktifkan di host demo (tanpa prover): tidak ada deposit atau note baru di sini" });
     }
     if (DEMO_BLOCKED.includes(url.pathname)) {
       return json(res, 403, { error: "dinonaktifkan di demo publik (deposit-only, tanpa wallet server)" });
