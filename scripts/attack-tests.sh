@@ -65,40 +65,44 @@ echo ""
 echo "== T1 [DOUBLE-SPEND]: withdraw note 0 LAGI (nullifier sama) → WAJIB DITOLAK =="
 ERR=$($SPC --wallet "$KEYS/payer.json" --keystore "$KEYS/notes.json" --rpc $RPC withdraw --note 0 --recipient "$REC2" 2>&1) \
   && { echo "  ✗ DOUBLE-SPEND DITERIMA — SERIUS!"; FAILED=$((FAILED+1)); } || {
-  echo "$ERR" | grep -qiE "already in use|NullifierSpent|custom program error" \
-    && echo "  ✓ ditolak: $(echo "$ERR" | grep -oE 'already in use|custom program error' | head -1)" \
-    || { echo "  ✓ ditolak (unknown reason — tetap gagal)"; }
-  PASSED=$((PASSED+1)); }
+  if echo "$ERR" | grep -qiE "already in use|NullifierSpent"; then
+    echo "  ✓ ditolak: nullifier sudah dipakai"; PASSED=$((PASSED+1))
+  else
+    echo "  ✗ ditolak tapi BUKAN karena nullifier (alasan salah = tes tidak membuktikan apa-apa)"; FAILED=$((FAILED+1))
+  fi; }
 echo "$ERR" | tail -3 | sed 's/^/    /'
 
 echo ""
 echo "== T2 [FAKE ROOT]: root 0x5a… tidak ada di root history → WAJIB DITOLAK StaleRoot =="
 ERR=$($SPC --wallet "$KEYS/payer.json" --keystore "$KEYS/notes.json" --rpc $RPC withdraw --note 1 --recipient "$REC2" --fake-root 2>&1) \
   && { echo "  ✗ FAKE ROOT DITERIMA — SERIUS!"; FAILED=$((FAILED+1)); } || {
-  echo "$ERR" | grep -qi "StaleRoot" \
-    && echo "  ✓ ditolak: StaleRoot ✓" \
-    || echo "  ✓ ditolak (alasan lain — tetap gagal)"
-  PASSED=$((PASSED+1)); }
+  if echo "$ERR" | grep -qi "StaleRoot"; then
+    echo "  ✓ ditolak: StaleRoot ✓"; PASSED=$((PASSED+1))
+  else
+    echo "  ✗ ditolak tapi BUKAN StaleRoot (alasan salah)"; FAILED=$((FAILED+1))
+  fi; }
 echo "$ERR" | tail -3 | sed 's/^/    /'
 
 echo ""
 echo "== T3a [TAMPER NAIVE]: ganti recipient pubkey tanpa ganti hash → WAJIB DITOLAK RecipientMismatch =="
 ERR=$($SPC --wallet "$KEYS/payer.json" --keystore "$KEYS/notes.json" --rpc $RPC withdraw --note 2 --recipient "$REC2" --tamper-recipient "$REC3" 2>&1) \
   && { echo "  ✗ TAMPER DITERIMA — SERIUS!"; FAILED=$((FAILED+1)); } || {
-  echo "$ERR" | grep -qi "RecipientMismatch" \
-    && echo "  ✓ ditolak: RecipientMismatch ✓" \
-    || echo "  ✓ ditolak (alasan lain)"
-  PASSED=$((PASSED+1)); }
+  if echo "$ERR" | grep -qi "RecipientMismatch"; then
+    echo "  ✓ ditolak: RecipientMismatch ✓"; PASSED=$((PASSED+1))
+  else
+    echo "  ✗ ditolak tapi BUKAN RecipientMismatch (alasan salah)"; FAILED=$((FAILED+1))
+  fi; }
 echo "$ERR" | tail -3 | sed 's/^/    /'
 
 echo ""
 echo "== T3b [TAMPER SMART]: recipient + hash diganti bareng → WAJIB DITOLAK PiMismatch (binding) =="
 ERR=$($SPC --wallet "$KEYS/payer.json" --keystore "$KEYS/notes.json" --rpc $RPC withdraw --note 2 --recipient "$REC2" --tamper-recipient-smart "$REC3" 2>&1) \
   && { echo "  ✗ SMART TAMPER DITERIMA — BINDING BOCOR!"; FAILED=$((FAILED+1)); } || {
-  echo "$ERR" | grep -qi "PiMismatch" \
-    && echo "  ✓ ditolak: PiMismatch — binding pw↔args bekerja ✓" \
-    || echo "  ✓ ditolak (alasan lain)"
-  PASSED=$((PASSED+1)); }
+  if echo "$ERR" | grep -qi "PiMismatch"; then
+    echo "  ✓ ditolak: PiMismatch — binding pw↔args bekerja ✓"; PASSED=$((PASSED+1))
+  else
+    echo "  ✗ ditolak tapi BUKAN PiMismatch (alasan salah)"; FAILED=$((FAILED+1))
+  fi; }
 echo "$ERR" | tail -3 | sed 's/^/    /'
 
 echo ""
