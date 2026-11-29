@@ -246,13 +246,14 @@ td,th{border-bottom:1px solid #333}
 
 <div class="panel">
   <h2>2 · 🔒 Kirim Privat</h2>
-  <label>Ke wallet B (penerima — address fresh disarankan)</label>
+  <label>Penerima (kosongkan = alamat baru otomatis)</label>
   <div class="row">
-    <input id="psRecipient" placeholder="pubkey wallet B">
+    <input id="psRecipient" placeholder="kosong = otomatis alamat baru">
     <button id="btnFreshRecip" title="generate address fresh">🎲</button>
   </div>
   <label>Jumlah (SOL)</label>
-  <input id="psAmount" type="number" min="0" step="0.01" value="1" style="min-width:110px"> <span class="hint" style="margin:0">SOL</span>
+  <input id="psAmount" type="number" min="0" step="0.001" value="0.035" style="min-width:110px"> <span class="hint" style="margin:0">SOL</span>
+  <div class="hint" style="margin:6px 0">Butuh: wallet di jaringan <b>DEVNET</b> (Phantom: Settings → Developer Settings → Testnet Mode ON) dan saldo SOL devnet (faucet.solana.com, pilih Devnet). Ini bukan SOL asli.</div>
   <div id="psPreview" style="display:none"></div>
   <div id="anonSet" class="hint">anonymity set: …</div>
   <div class="row" style="margin-top:10px">
