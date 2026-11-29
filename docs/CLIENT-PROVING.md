@@ -1,0 +1,19 @@
+# Client-side proving: status and plan
+
+Goal: the server (and relayer) never sees a note secret. Today it does: in the demo the server creates notes, stores secret and nullifier, and runs the prover.
+
+## Measured so far
+- Native prover (gnark Groth16 via sunspot), withdraw circuit: about 1 s, under 100 MB RSS.
+- Join-split prototype circuit (12,757 ACIR opcodes, proof 324 bytes, pk 10.5 MB): native 1.65 s.
+- Same join-split circuit, sunspot built to Go js/wasm (29 MB) and run under node: 34.5 s, about 21x slower than native.
+- NOT measured: the withdraw circuit in WASM, peak WASM memory, witness generation in a browser (noir_js), anything inside a real browser tab. The withdraw circuit is about half the size of the join-split, so roughly 15 s is an extrapolation, not a result.
+
+## Plan (not built)
+1. Browser creates note secret + nullifier locally; stores them encrypted (WebCrypto AES-GCM, key from a user passphrase via PBKDF2/Argon2 in WASM). Nothing secret goes to the server.
+2. Browser computes the commitment and sends only the commitment for deposit.
+3. For withdraw, the browser fetches the public leaf list, builds the Merkle path, generates the witness (noir_js) and the proof (sunspot WASM, Web Worker), and sends only proof + public inputs (root, nullifier hash, recipient hash, fee) to a relayer.
+4. The relayer verifies shape, pays gas, submits. It learns the recipient and the nullifier hash, never the secret.
+5. Acceptance test: a browser run on a fresh profile completes a devnet withdraw, with a network log showing no secret leaves the page.
+
+## What would still leak after this
+Recipient address and timing are visible to the relayer and on-chain. The proving key (5 MB) and a 30+ MB WASM prover must be downloaded. Mobile browsers may run out of memory or time. The trusted setup is still single-party until a ceremony is run.
