@@ -122,6 +122,31 @@ td,th{border-bottom:1px solid #333}
 .girl .hearts text{font:bold 16px monospace;fill:#fff;opacity:0;animation:heart 4.5s ease-in infinite}
 .girl .hearts text:nth-child(2){animation-delay:-1.5s}.girl .hearts text:nth-child(3){animation-delay:-3s}
 @keyframes heart{0%{opacity:0;transform:translateY(0) scale(.6)}25%{opacity:.95}100%{opacity:0;transform:translateY(-60px) scale(1.15)}}
+
+/* segmented toggle + panel polish */
+#modeWrap{display:flex;justify-content:center;margin:8px 0 18px}
+.seg{position:relative;display:grid;grid-template-columns:1fr 1fr;width:min(280px,90vw);border:1px solid #777;background:#000;padding:3px}
+.seg-pill{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);background:#fff;transition:transform .25s cubic-bezier(.4,0,.2,1)}
+.seg-btn{position:relative;z-index:1;min-height:44px;background:transparent!important;border:0!important;color:#fff;font-size:14px;letter-spacing:.18em;text-transform:uppercase;transition:color .2s;box-shadow:none!important;transform:none!important}
+.seg-btn.on{color:#000}
+.seg-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.enter{animation:enter .25s ease-out}
+@keyframes enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.step{display:flex;align-items:center;gap:8px;margin:16px 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#cfcfcf}
+.step:first-of-type{margin-top:4px}
+.step b{display:inline-flex;width:20px;height:20px;align-items:center;justify-content:center;background:#fff;color:#000;font-size:11px}
+#sendPanel input,#sendPanel button{min-height:46px}
+#psPreview{margin:12px 0 4px;padding:10px 12px;border:1px solid #444;background:#0a0a0a;font-size:13px;line-height:1.55}
+#btnPrivateSend{min-height:52px;margin-top:6px}
+#btnPrivateSend:disabled{opacity:.35}
+.bgrow{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin:12px 0}
+.bgbox{border:1px dashed #666;padding:12px;text-align:center;font-size:13px;opacity:.8}
+.bgbox small{display:block;font-size:10px;letter-spacing:.14em;color:#9a9a9a;margin-bottom:4px}
+.bgarrow{font-size:18px}
+.bgsteps{margin:10px 0 14px;padding-left:20px;font-size:13px;color:#cfcfcf;line-height:1.7}
+.bgbadge{display:inline-block;background:#fff;color:#000;font-size:11px;letter-spacing:.14em;padding:3px 8px;font-weight:bold}
+#bridgePanel button{width:100%;min-height:52px}
+@media (max-width:520px){.bgrow{grid-template-columns:1fr}.bgarrow{transform:rotate(90deg);text-align:center}}
 .qbtn{width:22px;height:22px;padding:0;border-radius:50%;font-size:12px;line-height:1}
 .helptxt{display:none;font-size:12px;border:1px solid #444;padding:6px 10px;margin:6px 0;max-width:420px}.helptxt.on{display:block}
 .girl svg{transform-origin:50% 100%;animation:dance 1.6s ease-in-out infinite}
@@ -255,18 +280,19 @@ td,th{border-bottom:1px solid #333}
 <h1>🔒 Private Send — Solana</h1>
 <div class="tag">ANONYMOUS · WHITE HAT · DEVNET</div><br>
 <div class="sub"><span id="networkPill" class="pill"></span> <span id="progId" class="mono"></span> <button id="helpBtn" class="qbtn" title="info">?</button></div><div id="helpTxt" class="helptxt">Privacy here means unlinkability, not invisibility. Devnet, test funds only.</div>
-<div id="modeWrap" style="display:flex;justify-content:center;margin:6px 0 16px"><select id="modeSel" aria-label="Mode" style="width:auto;min-width:170px;text-align:center"><option value="send">Send</option><option value="bridge">Bridge</option></select></div>
+<div id="modeWrap"><div class="seg" role="tablist" aria-label="Mode"><span class="seg-pill" id="segPill"></span><button type="button" role="tab" id="tabSend" class="seg-btn on" aria-selected="true" aria-controls="sendPanel">Send</button><button type="button" role="tab" id="tabBridge" class="seg-btn" aria-selected="false" aria-controls="bridgePanel">Bridge</button></div></div>
 
 <div class="panel" id="sendPanel">
   <h2>🔒 Send</h2>
-  <label>Recipient (empty = new address)</label>
+  <div class="step"><b>1</b>Recipient</div>
   <div class="row">
-    <input id="psRecipient" placeholder="empty = new address">
+    <input id="psRecipient" placeholder="Address, or empty for a new one">
     <button id="btnFreshRecip" title="new address">🎲</button>
   </div>
-  <label>Amount (SOL)</label>
+  <div class="step"><b>2</b>Amount</div>
   <input id="psAmount" type="number" min="0" step="0.001" value="0.035" style="min-width:110px"> <span class="hint" style="margin:0">SOL</span>
   <div class="hint" style="margin:6px 0">Devnet only. Use devnet SOL (faucet.solana.com).</div>
+  <div class="step"><b>3</b>Review and send</div>
   <div id="psPreview" style="display:none"></div>
   <div id="anonSet" class="hint">anonymity set: …</div>
   <div class="row" style="margin-top:10px">
@@ -276,9 +302,11 @@ td,th{border-bottom:1px solid #333}
 </div>
 
 <div class="panel" id="bridgePanel" style="display:none">
-  <h2>Bridge</h2>
-  <div>Coming soon. Not built yet.</div>
-  <div class="hint" style="margin-top:8px">Only a devnet design document exists. Nothing on this page moves funds between chains.</div>
+  <h2>Bridge <span class="bgbadge">COMING SOON</span></h2>
+  <div class="bgrow"><div class="bgbox"><small>FROM</small>Another chain</div><div class="bgarrow">→</div><div class="bgbox"><small>TO</small>Solana devnet</div></div>
+  <ol class="bgsteps"><li>Lock funds on the source chain</li><li>Prove the lock</li><li>Receive privately on Solana</li></ol>
+  <button type="button" disabled>Not available yet</button>
+  <div class="hint" style="margin-top:10px">Design document only. Nothing here moves funds between chains.</div>
 </div>
 
 <div id="legacy" hidden aria-hidden="true" style="display:none">
@@ -365,7 +393,10 @@ td,th{border-bottom:1px solid #333}
 
 <div id="txpop"><div class="box"><h3 id="txtitle">✓ Transactions</h3><div id="txlist"></div><button id="txclose" class="primary">Close</button></div></div>
 <script>
-document.getElementById('modeSel').onchange=function(){var b=this.value==='bridge';document.getElementById('sendPanel').style.display=b?'none':'';document.getElementById('bridgePanel').style.display=b?'':'none'};
+(function(){var ts=document.getElementById('tabSend'),tb=document.getElementById('tabBridge'),pill=document.getElementById('segPill');
+function set(m){var b=m==='bridge';ts.classList.toggle('on',!b);tb.classList.toggle('on',b);ts.setAttribute('aria-selected',!b);tb.setAttribute('aria-selected',b);ts.tabIndex=b?-1:0;tb.tabIndex=b?0:-1;pill.style.transform=b?'translateX(100%)':'none';var s=document.getElementById('sendPanel'),r=document.getElementById('bridgePanel');s.style.display=b?'none':'';r.style.display=b?'':'none';(b?r:s).classList.remove('enter');void (b?r:s).offsetWidth;(b?r:s).classList.add('enter')}
+ts.onclick=function(){set('send')};tb.onclick=function(){set('bridge')};
+[ts,tb].forEach(function(el){el.onkeydown=function(e){if(e.key==='ArrowRight'){set('bridge');tb.focus()}else if(e.key==='ArrowLeft'){set('send');ts.focus()}}});set('send')})();
 document.getElementById('helpBtn').onclick=function(){document.getElementById('helpTxt').classList.toggle('on')};
 window.showTxPopup=function(r){var c=location.href.indexOf('x')>=0,l=document.getElementById('txlist');l.textContent='';
 function add(t,s){var d=document.createElement('div');d.className='lbl';d.textContent=t;l.appendChild(d);var a=document.createElement('a');a.href='https://solscan.io/tx/'+encodeURIComponent(s)+'?cluster=devnet';a.target='_blank';a.rel='noopener';a.textContent=s;l.appendChild(a)}
