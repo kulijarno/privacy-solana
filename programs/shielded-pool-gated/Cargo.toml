@@ -1,0 +1,31 @@
+[package]
+name = "shielded-pool-gated"
+version = "0.1.0"
+edition = "2021"
+description = "Shielded pool with on-chain gate: k-min, epoch roots, min delay (devnet prototype)"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "shielded_pool_gated"
+
+[features]
+no-entrypoint = []
+default = []
+# M2 saja: plumbing devnet TANPA verifikasi ZK. Jangan pernah deploy ke mainnet
+# dengan feature ini (paralel dengan disiplin SetupKind::_INSECURE_TEST_SETUP).
+stub-verifier = []
+
+[dependencies]
+anchor-lang = "=0.31.1"
+# 2.2.1 sejajar gnark-verifier-solana (pin lama 2.1.0 tidak perlu lagi sejak
+# platform-tools v1.52 / rustc 1.89 mendukung edition2024)
+solana-program = "=2.2.1"
+# Wrapper syscall `sol_poseidon` (sejajar solana-program 2.2.1)
+solana-poseidon = "=2.2.1"
+# Verifier Groth16 gnark — vendored dari sunspot gnark-solana v2.0.0
+# (adaptasi Lightprotocol/groth16-solana, Apache-2.0, audit HashCloak)
+gnark-verifier-solana = { path = "../../third_party/gnark-verifier-solana" }
+# Reduksi field untuk recipient_hash (identik dengan client/src/note.rs)
+pool-gate = { path = "../pool-gate" }
+ark-bn254 = "0.5"
+ark-ff = "0.5"
