@@ -291,6 +291,19 @@ function queueInfo(j) {
 }
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
+  // Guard (audit fix): loopback-only + Host/Origin check (blocks LAN access, DNS rebinding and
+  // cross-site POST such as /api/send). Skipped only when DEMO_CODE gates a public tunnel.
+  if (!process.env.DEMO_CODE) {
+    const ra = req.socket.remoteAddress || "";
+    const hostName = String(req.headers.host || "").replace(/:\d+$/, "");
+    const loop = ra === "127.0.0.1" || ra === "::1" || ra === "::ffff:127.0.0.1";
+    const hostOk = hostName === "127.0.0.1" || hostName === "localhost" || hostName === "[::1]";
+    const originOk = !req.headers.origin || /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(req.headers.origin);
+    if (!loop || !hostOk || !originOk) {
+      res.writeHead(403, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ error: "forbidden: local access only" }));
+    }
+  }
   if (DEMO_CODE) {
     const cookie = req.headers.cookie || "";
     if (url.searchParams.get("code") === DEMO_CODE) {
