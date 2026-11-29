@@ -324,6 +324,25 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { leaves: arr, programId: PROGRAM_ID });
       } catch (e) { return json(res, 500, { error: "leaves unavailable" }); }
     }
+    // Mailbox: stores ONLY opaque ciphertext addressed to a pseudonymous id (hash of a receive key).
+    // The server cannot read it and does not learn sender, recipient address or amount from it.
+    if (url.pathname === "/api/mailbox") {
+      const MB = path.join(WEBKEYS, "mailbox.json");
+      const load = () => { try { return JSON.parse(fs.readFileSync(MB, "utf8")); } catch { return {}; } };
+      if (req.method === "GET") {
+        const id = url.searchParams.get("id") || "";
+        if (!/^[0-9a-f]{32}$/.test(id)) return json(res, 400, { error: "bad id" });
+        return json(res, 200, { ok: true, blobs: load()[id] || [] });
+      }
+      if (req.method === "POST") {
+        const b = await body(req);
+        if (!/^[0-9a-f]{32}$/.test(b.id || "") || !b.blob || JSON.stringify(b.blob).length > 4096) return json(res, 400, { error: "bad mailbox post" });
+        const all = load(); const n = Object.values(all).reduce((a, v) => a + v.length, 0);
+        if (n >= 5000) return json(res, 429, { error: "mailbox full" });
+        (all[b.id] = all[b.id] || []).push(b.blob); fs.writeFileSync(MB, JSON.stringify(all), { mode: 0o600 });
+        return json(res, 200, { ok: true });
+      }
+    }
     // Blind relay: accepts ONLY public inputs + proof (built on the client). No note secrets,
     // no note index. The relayer pays gas; the client chooses when to call this (its own delay).
     if (url.pathname === "/api/relay" && req.method === "POST") {

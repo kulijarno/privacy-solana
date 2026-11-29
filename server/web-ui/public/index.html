@@ -408,6 +408,13 @@ h1{margin-bottom:10px}
       <input id="restoreFile" type="file" accept="application/json" style="display:none">
       <span id="backupMsg" class="hint"></span>
     </div>
+    <div class="row">
+      <input id="rxCode" readonly placeholder="Your receive code" style="min-width:260px">
+      <button id="btnRxCheck">Check incoming</button>
+      <input id="rxAddr" placeholder="Withdraw to (empty = new address)">
+      <button id="btnRxWithdraw">Withdraw received</button>
+      <span id="rxStatus" class="hint"></span>
+    </div>
     <div class="row mono">program: <span id="progId"></span> · pool vault (PDA): <span id="poolPda"></span></div>
     <div class="row mono">relayer: <span id="relayerPk"></span> · relayer bal: <span id="relayerBal"></span></div>
     <div class="row"><span id="validatorPill" class="pill">validator…</span></div>
