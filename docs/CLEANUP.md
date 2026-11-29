@@ -20,7 +20,7 @@ The repo had three copies of overlapping server code, about 60 one-off scripts (
 ## Tests
 
 Before (old layout, same checks): 10 pass, 1 fail (gnark-verifier-solana: 8 of 10 unit tests fail on missing fixture files).
-After (`scripts/run-tests.sh`): 25 pass, 0 fail, with those 8 tests ignored.
+After (`scripts/run-tests.sh`, 26 checks including the new policy tests): 26 pass, 0 fail, with those 8 tests ignored.
 Not covered by this suite: anything needing a Solana validator, devnet SOL, sunspot or the Render demo. Those were not re-run in the restructure.
 
 ## Moved or archived

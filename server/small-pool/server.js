@@ -2,6 +2,7 @@
 // Server = proving backend + relayer (produksi: proving client-side, relayer network).
 // Semua operasi kripto lewat spc CLI yang SUDAH TERUJI (bukan reimplementasi).
 const http = require("http");
+const policy = require("./policy.js");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
@@ -144,7 +145,7 @@ const DEMO_BLOCKED = ["/api/airdrop", "/api/keypad/new", "/api/deposit/server", 
 // didukung on-chain (amount = DEPOSIT_LAMPORTS − fee); di sini fee di-set eksplisit
 // karena default CLI spc = 0.
 const NOTE_LAMPORTS = parseInt(process.env.POOL_NOTE_LAMPORTS || "1000000000", 10);
-const FEE_LAMPORTS = parseInt(process.env.POOL_FEE_LAMPORTS || "0", 10) || Math.min(Math.floor(NOTE_LAMPORTS / 100), 10_000_000); // default 1%, cap 0.01 SOL
+const FEE_LAMPORTS = policy.feeLamportsOrExit(NOTE_LAMPORTS, process.env.POOL_FEE_LAMPORTS); // fixed tier per denomination, never client-chosen
 // Delay acak sebelum withdraw (privasi waktu). DEFAULT JAM — korelasi menit mudah
 // dilacak (lit.: FIFO/recency heuristic). Override singkat HANYA untuk testing devnet
 // (WITHDRAW_DELAY_*_SEC eksplisit, atau DEVNET_FAST_QUEUE=1).
@@ -222,15 +223,17 @@ function spcAsync(args) {
     p.on("close", (code) => { clearTimeout(killer); resolve({ status: code, out }); });
   });
 }
+let LAST_RELAYER = null; // rotation: avoid the same relayer twice in a row
 async function runWithdrawJob(j) {
   j.status = "running"; j.startedAt = Date.now();
-  let rpath = RELAYER_PATHS[Math.floor(Math.random() * RELAYER_PATHS.length)];
+  let rpath = policy.pickRelayer(RELAYER_PATHS, LAST_RELAYER);
   // pilih relayer yang masih punya gas (acak di antara yang cukup)
   try {
     const ok = [];
     for (const rp of RELAYER_PATHS) { const pub = readKeypairPub(rp); const bal = await memoAsync("rbal:" + pub, 15000, async () => (await rpcPost("getBalance", [pub])).value); if (bal >= MIN_RELAYER) ok.push(rp); }
-    if (ok.length) rpath = ok[Math.floor(Math.random() * ok.length)];
+    if (ok.length) rpath = policy.pickRelayer(ok, LAST_RELAYER);
   } catch {}
+  LAST_RELAYER = rpath;
   try { j.relayer = readKeypairPub(rpath); } catch {}
   if (DEMO_CODE && !process.env.REAL_WITHDRAW) {
     // DEMO PUBLIK: SIMULASI yang JELAS — tidak pernah withdraw sungguhan di sini.
@@ -368,6 +371,8 @@ const server = http.createServer(async (req, res) => {
         workers: WORKERS,
         kMin: K_MIN,
         feeUniform: true,
+        feeTier: "fixed",
+        privacyReadiness: policy.privacyReadiness({ relayerCount: RELAYER_PATHS.length, kMin: K_MIN, delayMinSec: WD_MIN, fastQueue: FAST_QUEUE }),
         relayerCount: RELAYER_PATHS.length,
         payer: readKeypairPub(PAYER),
         relayer: readKeypairPub(RELAYER),
@@ -456,6 +461,7 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === "/api/withdraw" && req.method === "POST") {
       const b = req._demoBody || await body(req);
+      if (b.fee != null && +b.fee !== FEE_LAMPORTS) return json(res, 400, { error: "fee is a fixed tier (" + FEE_LAMPORTS + " lamports); clients cannot choose it" });
       // One-click: withdraw terjadwal (delay acak untuk privasi waktu). Serangan
       // (attack lab) tetap dieksekusi langsung seperti semula.
       if (!b.attack) {
