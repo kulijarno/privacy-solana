@@ -1,0 +1,3 @@
+{
+  "functions": { "api/probe.js": { "maxDuration": 300, "memory": 2048, "includeFiles": "bundle.tgz" } }
+}
