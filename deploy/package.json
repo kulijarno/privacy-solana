@@ -1,0 +1,14 @@
+{
+  "name": "privacy-solana-demo",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@solana/web3.js": "1.99.0",
+    "circomlibjs": "0.1.7"
+  },
+  "scripts": {
+    "build": "npm install",
+    "start": "bash start.sh"
+  }
+}
