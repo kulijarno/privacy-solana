@@ -204,6 +204,39 @@ html{overflow-x:hidden}
 #wmodal #wclose{width:100%;font-size:12px}
 .pill:empty,.sub #progId{display:none}
 @media (max-width:520px){#wbar{top:8px;right:8px}#wbtn{padding:8px 10px;font-size:11px}h1{padding-right:0}body{padding-top:56px!important}}
+
+/* ===== global motion + layout polish ===== */
+:root{--ease:cubic-bezier(.22,1,.36,1);--dur:.25s}
+button,input,.nopt,summary,a{transition:transform var(--dur) var(--ease),opacity var(--dur) var(--ease),background-color var(--dur) var(--ease),color var(--dur) var(--ease),border-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease)}
+button{min-height:44px;-webkit-tap-highlight-color:transparent}
+button:hover:not(:disabled){transform:translate3d(0,-1px,0)}
+button:active:not(:disabled){transform:scale(.97)!important;box-shadow:none!important}
+button.primary:hover:not(:disabled){box-shadow:0 0 0 1px #fff}
+input:focus{outline:none;border-color:#fff;box-shadow:0 0 0 1px #fff}
+#btnFreshRecip{min-width:46px}
+.row{gap:10px}
+#psPreview{animation:fadein .3s var(--ease)}
+@keyframes fadein{from{opacity:0;transform:translate3d(0,6px,0)}to{opacity:1;transform:none}}
+#psResult:empty{display:none}
+#psResult{margin-top:12px;animation:fadein .3s var(--ease)}
+#psResult.pulse{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
+details.limits{margin-top:16px;border-top:1px solid #2a2a2a;padding-top:10px}
+details.limits summary{min-height:32px;display:flex;align-items:center;cursor:pointer;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#bdbdbd}
+details.limits p{margin:6px 0;font-size:12px;color:#9a9a9a;line-height:1.6;animation:fadein .3s var(--ease)}
+#txpop,#wmodal{display:flex!important;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s var(--ease),visibility 0s linear .25s}
+#txpop.on,#wmodal.on{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .25s var(--ease),visibility 0s}
+#txpop .box,#wmodal .box{transform:translate3d(0,14px,0) scale(.97);opacity:0;transition:transform .35s var(--ease),opacity .25s var(--ease)}
+#txpop.on .box,#wmodal.on .box{transform:none;opacity:1}
+#wmenu{display:block!important;position:absolute;right:0;top:calc(100% + 6px);opacity:0;visibility:hidden;transform:translate3d(0,-6px,0);transition:opacity .2s var(--ease),transform .3s var(--ease),visibility 0s linear .3s}
+#wmenu.open{opacity:1;visibility:visible;transform:none;transition:opacity .2s var(--ease),transform .3s var(--ease),visibility 0s}
+#wmodal .wopt,#txpop a{min-height:44px;display:flex;align-items:center;justify-content:center}
+#txpop a{justify-content:flex-start}
+.sub{min-height:0}.sub:empty,.sub:has(#progId:empty){display:none}
+h1{margin-bottom:10px}
+#modeWrap{margin:14px 0 18px}
+@media (min-width:1181px){body{margin-left:max(16px,calc((100vw - min(25vw,310px) - 760px)/2));margin-right:auto}}
+@media (max-width:520px){button{min-height:44px}.row{flex-wrap:wrap}}
 </style>
 </head>
 <body>
@@ -309,7 +342,7 @@ html{overflow-x:hidden}
 <div id="wmenu"><div class="wm-row"><span class="lbl">ADDRESS</span><span id="wmaddr" class="mono"></span></div><div class="wm-row"><span class="lbl">BALANCE</span><span id="wmbal"></span></div><button id="wmcopy">Copy address</button><button id="wmdisc">Disconnect</button></div></div>
 <div id="wmodal"><div class="box"><h3>Connect wallet</h3><div id="wmsg"></div><a id="wget" class="wopt" target="_blank" rel="noopener" href="https://phantom.com/download">Install Phantom</a><button id="wbrowser" class="wopt">Use a browser wallet (devnet, one click)</button><button id="wclose">Close</button></div></div>
 <h1>🔒 Private Send — Solana</h1>
-<div class="sub"><span id="progId" class="mono"></span> <button id="helpBtn" class="qbtn" title="info">?</button></div><div id="helpTxt" class="helptxt">Privacy here means unlinkability, not invisibility. Devnet, test funds only.</div>
+<div class="sub"><span id="progId" class="mono"></span></div>
 <div id="modeWrap"><div class="seg" role="tablist" aria-label="Mode"><span class="seg-pill" id="segPill"></span><button type="button" role="tab" id="tabSend" class="seg-btn on" aria-selected="true" aria-controls="sendPanel">Send</button><button type="button" role="tab" id="tabBridge" class="seg-btn" aria-selected="false" aria-controls="bridgePanel">Bridge</button></div></div>
 
 <div id="stage">
@@ -330,6 +363,7 @@ html{overflow-x:hidden}
     <button id="btnPrivateSend" class="primary" style="font-size:16px">🔒 Send privately</button>
   </div>
   <pre id="psResult"></pre>
+  <details class="limits"><summary>Limits</summary><p>Deposits and recipients are public. The pool only breaks the link between them, and a small pool or timing can still link them.</p><p>This demo server creates and holds your note, so its operator can see it. Devnet test funds only.</p></details>
 </div>
 
 <div class="panel off-r" id="bridgePanel" aria-hidden="true" inert>
@@ -431,7 +465,6 @@ function show(el){el.classList.remove('off-l','off-r');el.removeAttribute('aria-
 function set(m){var b=m==='bridge';ts.classList.toggle('on',!b);tb.classList.toggle('on',b);ts.setAttribute('aria-selected',!b);tb.setAttribute('aria-selected',b);ts.tabIndex=b?-1:0;tb.tabIndex=b?0:-1;pill.style.transform=b?'translate3d(100%,0,0)':'translate3d(0,0,0)';if(b){hide(s,'off-l');show(r)}else{hide(r,'off-r');show(s)}}
 ts.onclick=function(){set('send')};tb.onclick=function(){set('bridge')};
 [ts,tb].forEach(function(el){el.onkeydown=function(e){if(e.key==='ArrowRight'){set('bridge');tb.focus()}else if(e.key==='ArrowLeft'){set('send');ts.focus()}}});window.__setMode=set})();
-document.getElementById('helpBtn').onclick=function(){document.getElementById('helpTxt').classList.toggle('on')};
 window.showTxPopup=function(r){var c=location.href.indexOf('x')>=0,l=document.getElementById('txlist');l.textContent='';
 function add(t,s){var d=document.createElement('div');d.className='lbl';d.textContent=t;l.appendChild(d);var a=document.createElement('a');a.href='https://solscan.io/tx/'+encodeURIComponent(s)+'?cluster=devnet';a.target='_blank';a.rel='noopener';a.textContent=s;l.appendChild(a)}
 r.deposits.forEach(function(s,i){add('DEPOSIT'+(r.deposits.length>1?' '+(i+1):''),s)});r.withdraws.forEach(function(s,i){add('WITHDRAW'+(r.withdraws.length>1?' '+(i+1):''),s)});
@@ -486,5 +519,6 @@ var p=prov();if(p&&p.on){p.on('disconnect',function(){if(walletType==='phantom')
 setTimeout(ui,1500);
 })();
 </script>
+<script>(function(){var r=document.getElementById('psResult');if(!r)return;new MutationObserver(function(){var t=r.textContent||'';r.classList.toggle('pulse',/…$/.test(t.trim()));r.style.animation='none';void r.offsetWidth;r.style.animation=''}).observe(r,{childList:true,characterData:true,subtree:true})})();</script>
 </body>
 </html>
