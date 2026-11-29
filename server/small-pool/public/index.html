@@ -108,9 +108,20 @@ td,th{border-bottom:1px solid #333}
 @keyframes gl{0%{opacity:0;transform:translateY(10px)}30%{opacity:.8}100%{opacity:0;transform:translateY(-40px)}}
 @media (max-width:1180px){.girl{position:relative;right:auto;bottom:auto;width:200px;margin:0 auto 4px}.bubble{right:auto;left:50%;transform:translateX(-50%);bottom:6px;top:auto;width:230px;max-width:90vw;z-index:9}.bubble::after{display:none}.bubble.on{transform:translateX(-50%)}}
 @media (max-width:520px){body{padding:12px 10px 40px}h1{font-size:19px}.row{flex-wrap:wrap}.girl{width:170px}}
-@media (prefers-reduced-motion:reduce){.girl *,body::after,h1{animation:none!important}}
 
 
+
+/* cute idle loop (always on) */
+.girl svg{animation:cute 3.2s ease-in-out infinite!important}
+@keyframes cute{0%,100%{transform:rotate(-2.5deg) translateY(0)}25%{transform:rotate(0) translateY(-7px)}50%{transform:rotate(2.5deg) translateY(0)}75%{transform:rotate(0) translateY(-7px)}}
+.girl .head{animation:tilt 4s ease-in-out infinite!important}
+@keyframes tilt{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+.girl:not(.wave) .arm-r{animation:armr 3.2s ease-in-out infinite!important}
+.girl .arm-l{animation:arml 3.2s ease-in-out infinite!important}
+.girl .hairsway{animation-duration:3.2s!important}.girl .cloth{animation-duration:3.2s!important}.girl .tail{animation-duration:2.6s!important}
+.girl .hearts text{font:bold 16px monospace;fill:#fff;opacity:0;animation:heart 4.5s ease-in infinite}
+.girl .hearts text:nth-child(2){animation-delay:-1.5s}.girl .hearts text:nth-child(3){animation-delay:-3s}
+@keyframes heart{0%{opacity:0;transform:translateY(0) scale(.6)}25%{opacity:.95}100%{opacity:0;transform:translateY(-60px) scale(1.15)}}
 .qbtn{width:22px;height:22px;padding:0;border-radius:50%;font-size:12px;line-height:1}
 .helptxt{display:none;font-size:12px;border:1px solid #444;padding:6px 10px;margin:6px 0;max-width:420px}.helptxt.on{display:block}
 .girl svg{transform-origin:50% 100%;animation:dance 1.6s ease-in-out infinite}
@@ -159,6 +170,7 @@ td,th{border-bottom:1px solid #333}
 <circle cx="150" cy="260" r="122" fill="#ececec"/>
 <circle cx="150" cy="260" r="122" fill="none" stroke="#000" stroke-width="3"/>
 <g stroke="#000" stroke-width="1" opacity=".13"><path d="M60 200H240M52 240H248M52 280H248M60 320H240M72 360H228"/></g>
+<g class="hearts"><text x="206" y="96">♥</text><text x="86" y="110">✦</text><text x="224" y="130">♥</text></g>
 <g class="glyphs"><text x="28" y="300">01101</text><text x="232" y="260">{ }</text><text x="20" y="200">0x7f</text><text x="240" y="340">&lt;/&gt;</text></g>
 <ellipse cx="150" cy="490" rx="84" ry="7" fill="#fff" opacity=".25"/>
 <g class="float"><g class="breathe">
@@ -373,7 +385,7 @@ g.addEventListener('click',function(){g.classList.remove('wave');void g.offsetWi
 g.addEventListener('mouseenter',function(){g.classList.add('hover');if(!b.classList.contains('on'))say('Hi! Click me.')});g.addEventListener('mouseleave',function(){g.classList.remove('hover')});
 function look(x,y){var r=g.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height*.3,dx=x-cx,dy=y-cy,d=Math.hypot(dx,dy)||1,k=Math.min(1,d/260);var ox=dx/d*4.5*k,oy=dy/d*3.5*k;var t='translate('+ox.toFixed(2)+'px,'+oy.toFixed(2)+'px)';pl.style.transform=t;pr.style.transform=t}
 document.addEventListener('mousemove',function(e){look(e.clientX,e.clientY)});document.addEventListener('touchmove',function(e){var t=e.touches[0];if(t)look(t.clientX,t.clientY)},{passive:true});
-setInterval(function(){if(!b.classList.contains('on'))say(L[Math.floor(Math.random()*L.length)])},30000);setTimeout(function(){say('Welcome. Devnet demo, not real money.')},1500);
+setInterval(function(){if(!b.classList.contains('on'))say(L[Math.floor(Math.random()*L.length)])},30000);setInterval(function(){g.classList.remove('wave');void g.offsetWidth;g.classList.add('wave');setTimeout(function(){g.classList.remove('wave')},1700)},9000);setTimeout(function(){say('Welcome. Devnet demo, not real money.')},1500);
 })();
 </script>
 <script>
