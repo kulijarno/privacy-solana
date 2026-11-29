@@ -369,7 +369,8 @@ async function runWithdrawPlan(skey, recipient, items, log) {
       const w = await SPC.witnessInputs(note, lv.leaves, recipient, FEE_LAMPORTS);
       const packed = await SPCUI.prove(w.inputs);
       log(`note ${k + 1}/${n}: sending the proof to the relayer…`);
-      const r = await api("/api/relay", { ...w.pub, proof: SPC.hex(packed) }, "POST");
+      let r = await api("/api/relay", { ...w.pub, proof: SPC.hex(packed) }, "POST");
+      while (r.status === 425) { log(`note ${k + 1}/${n}: waiting for more users in the pool (${r.k}/${r.kMin})…`); await new Promise((z) => setTimeout(z, 30000)); r = await api("/api/relay", { ...w.pub, proof: SPC.hex(packed) }, "POST"); }
       if (!r.ok) throw new Error("withdraw rejected" + (r.error ? ": " + r.error : ""));
       results.push({ status: "done", sig: r.sig });
       { const sp = JSON.parse(localStorage.getItem("spc_spent") || "[]"); sp.push(note.commitment); localStorage.setItem("spc_spent", JSON.stringify(sp)); }

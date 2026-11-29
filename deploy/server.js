@@ -352,6 +352,7 @@ const server = http.createServer(async (req, res) => {
       if (!(hex(b.root, 32) && hex(b.nullifier_hash, 32) && hex(b.recipient_hash, 32) && hex(b.proof) && typeof b.recipient === "string" && Number.isInteger(b.fee)))
         return json(res, 400, { error: "bad bundle: need root, nullifier_hash, recipient_hash (32-byte hex), proof (hex), recipient, fee" });
       if (b.fee !== FEE_LAMPORTS) return json(res, 400, { error: "fee must equal the pool fee " + FEE_LAMPORTS });
+      if (K_MIN > 0) { const k = await fetchK(); if (k == null || k < K_MIN) return json(res, 425, { error: "anonymity set too small: K=" + k + " < " + K_MIN + ". Try again later.", retryable: true, k, kMin: K_MIN }); }
       const own = new Set([readKeypairPub(PAYER), readKeypairPub(RELAYER), ...RELAYER_PATHS.map((p) => { try { return readKeypairPub(p); } catch { return ""; } })]);
       if (own.has(b.recipient)) return json(res, 400, { error: "recipient is a depositor or relayer wallet: use a fresh address" });
       try { const sg = await rpcPost("getSignaturesForAddress", [b.recipient, { limit: 1 }]); if (Array.isArray(sg) && sg.length) return json(res, 400, { error: "recipient already has on-chain history: use a fresh address", code: "RECIPIENT_NOT_FRESH" }); } catch {}

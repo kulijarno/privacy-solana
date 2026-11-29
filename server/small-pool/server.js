@@ -2,7 +2,6 @@
 // Server = proving backend + relayer (produksi: proving client-side, relayer network).
 // Semua operasi kripto lewat spc CLI yang SUDAH TERUJI (bukan reimplementasi).
 const http = require("http");
-const policy = require("./policy.js");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
@@ -11,8 +10,8 @@ const { execFileSync, spawnSync, spawn } = require("child_process");
 
 const HOME = os.homedir();
 const ROOT = path.join(HOME, "privacy-solana");
-const WEBKEYS = path.join(ROOT, "server", "web-ui", "keys");
-const PUBLIC = path.join(ROOT, "server", "web-ui", "public");
+const WEBKEYS = path.join(ROOT, "web", "keys");
+const PUBLIC = path.join(ROOT, "web", "public");
 const SOLBIN = path.join(HOME, ".local/share/solana/install/active_release/bin");
 // Konfigurasi jaringan via env: LOCAL (default) atau DEVNET asli
 const RPC = process.env.RPC_URL || "http://127.0.0.1:8899";
@@ -33,7 +32,7 @@ const ENV = {
   RPC_URL: RPC,
 };
 
-// Wallet: env override (devnet: keys-devnet) atau default server/web-ui/keys (local)
+// Wallet: env override (devnet: keys-devnet) atau default web/keys (local)
 const PAYER = process.env.PAYER || path.join(WEBKEYS, "payer.json");
 const RELAYER = process.env.RELAYER || path.join(WEBKEYS, "relayer.json");
 const NOTES = process.env.NOTES || path.join(WEBKEYS, "notes.json");
@@ -145,7 +144,7 @@ const DEMO_BLOCKED = ["/api/airdrop", "/api/keypad/new", "/api/deposit/server", 
 // didukung on-chain (amount = DEPOSIT_LAMPORTS − fee); di sini fee di-set eksplisit
 // karena default CLI spc = 0.
 const NOTE_LAMPORTS = parseInt(process.env.POOL_NOTE_LAMPORTS || "1000000000", 10);
-const FEE_LAMPORTS = policy.feeLamportsOrExit(NOTE_LAMPORTS, process.env.POOL_FEE_LAMPORTS); // fixed tier per denomination, never client-chosen
+const FEE_LAMPORTS = parseInt(process.env.POOL_FEE_LAMPORTS || "0", 10) || Math.min(Math.floor(NOTE_LAMPORTS / 100), 10_000_000); // default 1%, cap 0.01 SOL
 // Delay acak sebelum withdraw (privasi waktu). DEFAULT JAM — korelasi menit mudah
 // dilacak (lit.: FIFO/recency heuristic). Override singkat HANYA untuk testing devnet
 // (WITHDRAW_DELAY_*_SEC eksplisit, atau DEVNET_FAST_QUEUE=1).
@@ -171,8 +170,8 @@ const RELAYER_PATHS = (process.env.RELAYER_KEYPAIRS || "").split(",").map((s) =>
 if (!RELAYER_PATHS.length) RELAYER_PATHS.push(RELAYER);
 // Gate efektif-K: withdraw DITAHAN sampai anonymity set >= K_MIN (0 = nonaktif;
 // produksi disarankan 10+). Fee SERAGAM untuk semua withdraw (output identik).
-// Default 10 outside the devnet fast-queue test mode (audit: 0 = gate off was a weak default).
-const K_MIN = parseInt(process.env.POOL_K_MIN || (process.env.DEVNET_FAST_QUEUE ? "0" : "10"), 10);
+// default K_MIN: 0 hanya untuk uji cepat devnet (DEVNET_FAST_QUEUE=1); mode nyata (jeda jam-an) default 10
+const K_MIN = parseInt(process.env.POOL_K_MIN || (process.env.DEVNET_FAST_QUEUE === "1" ? "0" : "10"), 10);
 const MIN_RELAYER = parseInt(process.env.MIN_RELAYER_LAMPORTS || "3000000", 10);
 const PROVE_EST = parseInt(process.env.PROVE_EST_SEC || "30", 10);
 const WQ = new Map(); let WQ_SEQ = 1; let RUNNING = 0;
@@ -223,17 +222,15 @@ function spcAsync(args) {
     p.on("close", (code) => { clearTimeout(killer); resolve({ status: code, out }); });
   });
 }
-let LAST_RELAYER = null; // rotation: avoid the same relayer twice in a row
 async function runWithdrawJob(j) {
   j.status = "running"; j.startedAt = Date.now();
-  let rpath = policy.pickRelayer(RELAYER_PATHS, LAST_RELAYER);
+  let rpath = RELAYER_PATHS[Math.floor(Math.random() * RELAYER_PATHS.length)];
   // pilih relayer yang masih punya gas (acak di antara yang cukup)
   try {
     const ok = [];
     for (const rp of RELAYER_PATHS) { const pub = readKeypairPub(rp); const bal = await memoAsync("rbal:" + pub, 15000, async () => (await rpcPost("getBalance", [pub])).value); if (bal >= MIN_RELAYER) ok.push(rp); }
-    if (ok.length) rpath = policy.pickRelayer(ok, LAST_RELAYER);
+    if (ok.length) rpath = ok[Math.floor(Math.random() * ok.length)];
   } catch {}
-  LAST_RELAYER = rpath;
   try { j.relayer = readKeypairPub(rpath); } catch {}
   if (DEMO_CODE && !process.env.REAL_WITHDRAW) {
     // DEMO PUBLIK: SIMULASI yang JELAS — tidak pernah withdraw sungguhan di sini.
@@ -295,19 +292,13 @@ function queueInfo(j) {
 }
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
-  // Guard (audit fix): loopback-only + Host/Origin check (blocks LAN access, DNS rebinding and
-  // cross-site POST such as /api/send). Skipped only when DEMO_CODE gates a public tunnel.
-  if (!process.env.DEMO_CODE) {
-    const ra = req.socket.remoteAddress || "";
-    const hostName = String(req.headers.host || "").replace(/:\d+$/, "");
-    const loop = ra === "127.0.0.1" || ra === "::1" || ra === "::ffff:127.0.0.1";
-    const hostOk = hostName === "127.0.0.1" || hostName === "localhost" || hostName === "[::1]";
-    const originOk = !req.headers.origin || /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(req.headers.origin);
-    if (!loop || !hostOk || !originOk) {
-      res.writeHead(403, { "Content-Type": "application/json" });
-      return res.end(JSON.stringify({ error: "forbidden: local access only" }));
-    }
-  }
+  // normalize-path: lowercase, collapse slashes, strip trailing slash BEFORE any block check,
+  // so case/slash variants cannot reach a handler the block list names.
+  try {
+    let np = decodeURIComponent(url.pathname).toLowerCase().replace(/\/{2,}/g, "/");
+    if (np.length > 1) np = np.replace(/\/+$/, "");
+    url.pathname = np;
+  } catch (e) { res.writeHead(400); return res.end("bad path"); }
   if (DEMO_CODE) {
     const cookie = req.headers.cookie || "";
     if (url.searchParams.get("code") === DEMO_CODE) {
@@ -316,9 +307,65 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(403, { "Content-Type": "text/html; charset=utf-8" });
       return res.end("<h3>Demo privat — butuh kode akses.</h3><p>Minta link lengkap ke pemilik demo.</p>");
     }
+    // Host demo (tanpa prover): blok juga endpoint yang membuat deposit/note, menjalankan perintah server, atau membaca file wallet.
+    const DEMO_ONLY_BLOCKED = ["/api/deposit/prep", "/api/note/new", "/api/note/newbatch", "/api/graphtrace", "/api/analyst", "/api/verdict", "/api/bw/restore", "/api/ui-state"];
+    const ALWAYS_BLOCKED = ["/api/graphtrace", "/api/analyst", "/api/verdict", "/api/bw/restore", "/api/ui-state"];
+    if (ALWAYS_BLOCKED.includes(url.pathname) || (!process.env.REAL_WITHDRAW && DEMO_ONLY_BLOCKED.includes(url.pathname))) {
+      return json(res, 403, { error: "dinonaktifkan di host demo (tanpa prover): tidak ada deposit atau note baru di sini" });
+    }
     if (DEMO_BLOCKED.includes(url.pathname)) {
       return json(res, 403, { error: "dinonaktifkan di demo publik (deposit-only, tanpa wallet server)" });
     }
+    // Public pool data only (commitments in leaf order). Lets a client build its own Merkle path.
+    if (url.pathname === "/api/leaves" && req.method === "GET") {
+      try {
+        const out = await memoAsync("leaves", 8000, async () => (await spcAsync(["leaves"])).out);
+        const arr = JSON.parse(out.trim().split("\n").pop());
+        return json(res, 200, { leaves: arr, programId: PROGRAM_ID });
+      } catch (e) { return json(res, 500, { error: "leaves unavailable" }); }
+    }
+    // Mailbox: stores ONLY opaque ciphertext addressed to a pseudonymous id (hash of a receive key).
+    // The server cannot read it and does not learn sender, recipient address or amount from it.
+    if (url.pathname === "/api/mailbox") {
+      const MB = path.join(WEBKEYS, "mailbox.json");
+      const load = () => { try { return JSON.parse(fs.readFileSync(MB, "utf8")); } catch { return {}; } };
+      if (req.method === "GET") {
+        const id = url.searchParams.get("id") || "";
+        if (!/^[0-9a-f]{32}$/.test(id)) return json(res, 400, { error: "bad id" });
+        return json(res, 200, { ok: true, blobs: load()[id] || [] });
+      }
+      if (req.method === "POST") {
+        const b = await body(req);
+        if (!/^[0-9a-f]{32}$/.test(b.id || "") || !b.blob || JSON.stringify(b.blob).length > 4096) return json(res, 400, { error: "bad mailbox post" });
+        const all = load(); const n = Object.values(all).reduce((a, v) => a + v.length, 0);
+        if (n >= 5000) return json(res, 429, { error: "mailbox full" });
+        (all[b.id] = all[b.id] || []).push(b.blob); fs.writeFileSync(MB, JSON.stringify(all), { mode: 0o600 });
+        return json(res, 200, { ok: true });
+      }
+    }
+    // Blind relay: accepts ONLY public inputs + proof (built on the client). No note secrets,
+    // no note index. The relayer pays gas; the client chooses when to call this (its own delay).
+    if (url.pathname === "/api/relay" && req.method === "POST") {
+      if (!process.env.REAL_WITHDRAW) return json(res, 403, { error: "real relay disabled" });
+      const b = await body(req);
+      const hex = (v, n) => typeof v === "string" && /^[0-9a-f]+$/i.test(v) && (n ? v.length === n * 2 : v.length > 0 && v.length <= 4096);
+      if (!(hex(b.root, 32) && hex(b.nullifier_hash, 32) && hex(b.recipient_hash, 32) && hex(b.proof) && typeof b.recipient === "string" && Number.isInteger(b.fee)))
+        return json(res, 400, { error: "bad bundle: need root, nullifier_hash, recipient_hash (32-byte hex), proof (hex), recipient, fee" });
+      if (b.fee !== FEE_LAMPORTS) return json(res, 400, { error: "fee must equal the pool fee " + FEE_LAMPORTS });
+      if (K_MIN > 0) { const k = await fetchK(); if (k == null || k < K_MIN) return json(res, 425, { error: "anonymity set too small: K=" + k + " < " + K_MIN + ". Try again later.", retryable: true, k, kMin: K_MIN }); }
+      const own = new Set([readKeypairPub(PAYER), readKeypairPub(RELAYER), ...RELAYER_PATHS.map((p) => { try { return readKeypairPub(p); } catch { return ""; } })]);
+      if (own.has(b.recipient)) return json(res, 400, { error: "recipient is a depositor or relayer wallet: use a fresh address" });
+      try { const sg = await rpcPost("getSignaturesForAddress", [b.recipient, { limit: 1 }]); if (Array.isArray(sg) && sg.length) return json(res, 400, { error: "recipient already has on-chain history: use a fresh address", code: "RECIPIENT_NOT_FRESH" }); } catch {}
+      const rp = RELAYER_PATHS.length ? RELAYER_PATHS[Math.floor(Math.random() * RELAYER_PATHS.length)] : RELAYER;
+      const tf = path.join(os.tmpdir(), "relay-" + crypto.randomBytes(8).toString("hex") + ".json");
+      fs.writeFileSync(tf, JSON.stringify({ root: b.root, nullifier_hash: b.nullifier_hash, recipient: b.recipient, recipient_hash: b.recipient_hash, fee: b.fee, proof: b.proof }), { mode: 0o600 });
+      const r = await spcAsync(["--wallet", rp, "--keystore", NOTES, "--rpc", RPC, "relay", "--bundle", tf]);
+      try { fs.unlinkSync(tf); } catch {}
+      const sig = (r.out.match(/✓ withdraw: (\S+)/) || [])[1] || null;
+      if (r.status === 0 && sig) return json(res, 200, { ok: true, sig });
+      return json(res, 400, { ok: false, error: (r.out.match(/Error Code: (\w+)/) || [])[1] || "relay failed" });
+    }
+
     if (url.pathname === "/api/withdraw" && req.method === "POST") {
       const b0 = await body(req);
       // Demo publik: withdraw langsung diblok; withdraw TERJADWAL (one-click) jalan
@@ -343,7 +390,7 @@ const server = http.createServer(async (req, res) => {
       const f = path.normalize(path.join(PUBLIC, url.pathname));
       if (!f.startsWith(PUBLIC)) return json(res, 403, { error: "forbidden" });
       if (fs.existsSync(f) && fs.statSync(f).isFile()) {
-        const mime = { ".js": "application/javascript", ".html": "text/html; charset=utf-8", ".css": "text/css" }[path.extname(f)] || "application/octet-stream";
+        const mime = { ".js": "application/javascript", ".html": "text/html; charset=utf-8", ".css": "text/css", ".wasm": "application/wasm" }[path.extname(f)] || "application/octet-stream";
         res.writeHead(200, { "Content-Type": mime });
         return res.end(fs.readFileSync(f));
       }
@@ -371,8 +418,6 @@ const server = http.createServer(async (req, res) => {
         workers: WORKERS,
         kMin: K_MIN,
         feeUniform: true,
-        feeTier: "fixed",
-        privacyReadiness: policy.privacyReadiness({ relayerCount: RELAYER_PATHS.length, kMin: K_MIN, delayMinSec: WD_MIN, fastQueue: FAST_QUEUE }),
         relayerCount: RELAYER_PATHS.length,
         payer: readKeypairPub(PAYER),
         relayer: readKeypairPub(RELAYER),
@@ -461,17 +506,36 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === "/api/withdraw" && req.method === "POST") {
       const b = req._demoBody || await body(req);
-      if (b.fee != null && +b.fee !== FEE_LAMPORTS) return json(res, 400, { error: "fee is a fixed tier (" + FEE_LAMPORTS + " lamports); clients cannot choose it" });
       // One-click: withdraw terjadwal (delay acak untuk privasi waktu). Serangan
       // (attack lab) tetap dieksekusi langsung seperti semula.
       if (!b.attack) {
+        // Fresh-recipient enforcement (heuristic #6/#7): refuse the depositor wallet, relayers,
+        // and any address that already has on-chain history, unless allowUsed is set.
+        if (process.env.REAL_WITHDRAW) {
+          const own = new Set([readKeypairPub(PAYER), readKeypairPub(RELAYER), ...RELAYER_PATHS.map((p) => { try { return readKeypairPub(p); } catch { return ""; } })]);
+          if (own.has(b.recipient)) return json(res, 400, { error: "recipient is a depositor or relayer wallet: use a fresh address" });
+          if (!b.allowUsed) {
+            try {
+              const sg = await rpcPost("getSignaturesForAddress", [b.recipient, { limit: 1 }]);
+              if (Array.isArray(sg) && sg.length) return json(res, 400, { error: "recipient already has on-chain history: use a fresh address (or pass allowUsed to override)", code: "RECIPIENT_NOT_FRESH" });
+            } catch {}
+          }
+        }
         const eta = Math.max(0, Math.min(86400, parseInt(b.delaySec ?? (WD_MIN + Math.floor(Math.random() * (WD_MAX - WD_MIN + 1))), 10)));
         const dup = [...WQ.values()].find((o) => o.noteIndex === +b.noteIndex && o.status !== "error");
         if (dup) return json(res, 200, { ok: true, queued: true, duplicate: true, jobId: dup.id, etaSec: dup.etaSec, feeLamports: dup.fee, simulated: !!(DEMO_CODE && !process.env.REAL_WITHDRAW), queue: queueInfo(dup) });
-        const j = { id: WQ_SEQ++, noteIndex: +b.noteIndex, recipient: b.recipient, fee: FEE_LAMPORTS, etaSec: eta, status: "scheduled", createdAt: Date.now(), demo: !!DEMO_CODE };
+        // Same recipient already queued: space this job after the latest one by a random gap
+        // (>= WD_MAX) so two notes to one recipient do not land within about a minute.
+        let eta2 = eta;
+        const prior = [...WQ.values()].filter((o) => o.recipient === b.recipient && o.status !== "error");
+        if (prior.length) {
+          const last = Math.max(...prior.map((o) => Math.round((o.createdAt || Date.now()) / 1000) + (o.etaSec || 0)));
+          eta2 = Math.min(86400, Math.max(eta, last - Math.round(Date.now() / 1000) + WD_MAX + Math.floor(Math.random() * (WD_MAX - WD_MIN + 1))));
+        }
+        const j = { id: WQ_SEQ++, noteIndex: +b.noteIndex, recipient: b.recipient, fee: FEE_LAMPORTS, etaSec: eta2, status: "scheduled", createdAt: Date.now(), demo: !!DEMO_CODE };
         WQ.set(j.id, j);
         setTimeout(pumpQueue, Math.min(eta * 1000, 5000));
-        return json(res, 200, { ok: true, queued: true, jobId: j.id, etaSec: eta, feeLamports: j.fee, simulated: !!DEMO_CODE, queue: queueInfo(j) });
+        return json(res, 200, { ok: true, queued: true, jobId: j.id, etaSec: eta, feeLamports: j.fee, simulated: !!(DEMO_CODE && !process.env.REAL_WITHDRAW), queue: queueInfo(j) });
       }
       const args = ["--wallet", b.mode === "self" ? PAYER : RELAYER, "--keystore", NOTES, "--rpc", RPC,
         "withdraw", "--note", String(b.noteIndex), "--recipient", b.recipient];
@@ -591,7 +655,7 @@ const server = http.createServer(async (req, res) => {
         }
       });
       fs.writeFileSync(path.join(WEBKEYS, "truth.json"), JSON.stringify(truth));
-      const r = spawnSync("python3", ["-I", path.join(ROOT, "scripts/analysis/analyst-report.py"), path.join(WEBKEYS, "truth.json")], { encoding: "utf8", env: ENV });
+      const r = spawnSync("python3", ["-I", path.join(ROOT, "scripts/analyst-report.py"), path.join(WEBKEYS, "truth.json")], { encoding: "utf8", env: ENV });
       return json(res, 200, { report: (r.stdout + r.stderr).slice(-6000) });
     }
 
@@ -620,7 +684,7 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === "/api/graphtrace" && req.method === "GET") {
       const t = url.searchParams.get("targets") || "";
-      const r = spawnSync("python3", ["-I", path.join(ROOT, "scripts/analysis/graph_trace.py"), "--rpc", RPC, "--targets", t, "--depth", "3", "--min-amount", "0.0005", "--limit", "25"], { encoding: "utf8", env: ENV });
+      const r = spawnSync("python3", ["-I", path.join(ROOT, "scripts/graph_trace.py"), "--rpc", RPC, "--targets", t, "--depth", "3", "--min-amount", "0.0005", "--limit", "25"], { encoding: "utf8", env: ENV });
       return json(res, 200, { out: (r.stdout + r.stderr).slice(-4000) });
     }
 
@@ -640,4 +704,4 @@ function readKeypairPub(f) {
   return s;
 }
 
-server.listen(3777, "127.0.0.1", () => console.log("Privacy Pool UI → http://127.0.0.1:3777 (program " + PROGRAM_ID + ")"));
+server.listen(parseInt(process.env.PORT || "3777", 10), process.env.HOST || "127.0.0.1", () => console.log("Privacy Pool UI listening (program " + PROGRAM_ID + ")"));
