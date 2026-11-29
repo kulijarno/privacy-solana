@@ -5,6 +5,6 @@ const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless
 const p=await b.newPage(); p.on('console',m=>console.log('console:',m.text().slice(0,200))); p.on('pageerror',e=>console.log('pageerr',e.message.slice(0,300)));
 const reqs=[]; p.on('request',r=>reqs.push(r.url()));
 await p.goto('http://localhost:8099/');
-const res=await p.evaluate(n=>window.run(n),name); console.log(JSON.stringify(res));
-for(const n of ['joinsplit.proof','joinsplit.pw']) fs.writeFileSync('/tmp/bw/br-'+n.split('.')[1],Buffer.from(await p.evaluate(x=>window.getFile(x),n)));console.log('requests',JSON.stringify([...new Set(reqs.map(u=>new URL(u).pathname))]));
+const res=await p.evaluate(n=>n==='withdraw'?window.runWithdraw():window.run(n),name); console.log(JSON.stringify(res));
+for(const n of [name+'.proof',name+'.pw']) fs.writeFileSync('/tmp/bw/br-'+name+'-'+n.split('.')[1],Buffer.from(await p.evaluate(x=>window.getFile(x),n)));console.log('requests',JSON.stringify([...new Set(reqs.map(u=>new URL(u).pathname))]));
 await p.evaluate(()=>0);await b.close(); srv.close();

@@ -63,7 +63,7 @@ if (cmd === 'init') {
   const nh = hash2(nullifier, u64(LEAF)); const { keccak_256 } = await import('@noble/hashes/sha3.js').catch(() => import('@noble/hashes/sha3'));
   const rh = frToLe32(leToFr(Buffer.from(keccak_256(RECIP.toBytes()))));
   const toml = [`secret = "${dec(secret)}"`, `nullifier = "${dec(nullifier)}"`, `root = "${dec(root)}"`, `nullifier_hash = "${dec(nh)}"`, `recipient_hash = "${dec(rh)}"`, `fee = "${FEE}"`, `path_elements = [${pe.map(e => `"${dec(e)}"`).join(', ')}]`, `path_indices = [${pi.join(', ')}]`, ''].join('\n');
-  const wd = '/tmp/wc-' + Date.now(); fs.cpSync('/downloads/privacy-solana-work/repo/circuits/withdraw', wd, { recursive: true }); fs.writeFileSync(wd + '/Prover.toml', toml);
+  const wd = '/tmp/wc-' + Date.now(); fs.cpSync('/downloads/privacy-solana-work/repo/circuits/withdraw', wd, { recursive: true }); fs.writeFileSync(wd + '/Prover.toml', toml); if (process.env.TOML_OUT) fs.writeFileSync(process.env.TOML_OUT, toml);
   const T = process.env.HOME + '/tools'; execFileSync(T + '/nargo', ['execute'], { cwd: wd, stdio: 'pipe' });
   execFileSync(T + '/sunspot-bin', ['prove', 'target/withdraw.json', 'target/withdraw.gz', 'target/withdraw.ccs', 'target/withdraw.pk'], { cwd: wd, stdio: 'pipe' });
   const proof = fs.readFileSync(wd + '/target/withdraw.proof'), pw = fs.readFileSync(wd + '/target/withdraw.pw'); fs.rmSync(wd, { recursive: true });

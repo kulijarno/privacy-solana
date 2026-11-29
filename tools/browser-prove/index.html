@@ -1,4 +1,4 @@
-<!doctype html><meta charset=utf-8><script src=wasm_exec.js></script><script>
+<!doctype html><meta charset=utf-8><script src=wasm_exec.js></script><script src=noirlib.js></script><script>
 const files=new Map(), fds=new Map(); let nextfd=10; const enosys=()=>{const e=new Error('enosys');e.code='ENOSYS';return e};
 const enoent=()=>{const e=new Error('enoent');e.code='ENOENT';return e};
 const st=(sz,dir)=>({dev:0,ino:0,mode:dir?0o40755:0o100644,nlink:1,uid:0,gid:0,rdev:0,size:sz,blksize:4096,blocks:0,atimeMs:0,mtimeMs:0,ctimeMs:0,isDirectory:()=>!!dir});
@@ -25,5 +25,17 @@ async function run(name){
  const res={load_ms:Math.round(tl-t0),instantiate_ms:Math.round(ti-tl),prove_ms:Math.round(te-ti),files:[...files].map(([k,v])=>[k,v.length]),heapMB:performance.memory?Math.round(performance.memory.usedJSHeapSize/1e6):null,wasmMemMB:Math.round(instance.exports.mem.buffer.byteLength/1e6),log:out.join('').slice(-600)};
  return res}
 window.run=run;
+async function runWithdraw(){
+ const t0=performance.now();
+ await NoirLib.initACVM(fetch('acvm_js_bg.wasm')); await NoirLib.initNoirC(fetch('noirc_abi_wasm_bg.wasm'));
+ const circ=await (await fetch('withdraw.json')).json(); const inp=await (await fetch('withdraw-inputs.json')).json();
+ const t1=performance.now(); const noir=new NoirLib.Noir(circ); const r=await noir.execute(inp); const t2=performance.now();
+ for(const f of ['withdraw.json','withdraw.ccs','withdraw.pk']) files.set(f,new Uint8Array(await (await fetch(f)).arrayBuffer()));
+ files.set('withdraw.gz',new Uint8Array(r.witness));
+ const t3=performance.now(); out.length=0;
+ const go=new Go();go.argv=['sunspot','prove','withdraw.json','withdraw.gz','withdraw.ccs','withdraw.pk'];
+ const {instance}=await WebAssembly.instantiateStreaming(fetch('sunspot.wasm'),go.importObject); await go.run(instance); const t4=performance.now();
+ return {init_ms:Math.round(t1-t0),witness_ms:Math.round(t2-t1),load_ms:Math.round(t3-t2),prove_ms:Math.round(t4-t3),total_ms:Math.round(t4-t0),wasmMemMB:Math.round(instance.exports.mem.buffer.byteLength/1e6),files:[...files].filter(([k])=>/proof|pw/.test(k)).map(([k,v])=>[k,v.length])}}
+window.runWithdraw=runWithdraw;
 </script>
 <script>window.getFile=(n)=>Array.from(files.get(n));</script>

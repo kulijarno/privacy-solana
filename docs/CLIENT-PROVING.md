@@ -25,3 +25,10 @@ Headless Chrome (puppeteer-core, tools/browser-prove/) loaded the sunspot WASM p
 - Proof 324 bytes; the public witness is byte-identical to the natively made one, and the proof passes native `sunspot verify` against the join-split vk.
 - Network log: only the static files were requested; nothing was sent out.
 Caveats: this is the join-split prototype circuit, not the deployed withdraw circuit. The witness was precomputed natively with nargo; witness generation in the browser (noir_js) is not done. Headless desktop Chrome only, no mobile. Not wired into the UI.
+
+## Withdraw circuit, full browser run (measured, 29 Nov) - supersedes the join-split caveats above
+In headless Chrome (tools/browser-prove/, run.mjs with arg `withdraw`): noir_js 1.0.0-beta.22 (matches nargo) generated the witness for the DEPLOYED withdraw circuit in the page, then the sunspot WASM prover made the Groth16 proof.
+- Witness (noir_js) 0.73 s; Groth16 prove 12.3 s; whole run incl. loading 13.6 s; WASM memory 58 MB.
+- The browser witness works unchanged with native sunspot too (native prove 0.43 s).
+- The browser proof (324 B proof + 140 B public witness) verified against withdraw-deployed.vk with native `sunspot verify`, and was accepted ON-CHAIN through the blind relay: tx 4GkuMVgES82RqBw9FmYwVxsuxmVKaJzjcSFsBeXJ99XbkFw7FkDvxqZ46ahbTdG119wtezmG4ufPNVFmP22LCB9A (devnet). Recipient got 0.009 SOL.
+Still NOT done: the inputs (note secret, Merkle path) came from a test file produced by a script, not computed in the browser; the UI does not use this path; headless desktop Chrome only (no phone); the 30 MB prover WASM and 5 MB proving key are downloaded each time (no caching/streaming work done).
