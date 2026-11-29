@@ -366,7 +366,7 @@ async function runWithdrawPlan(skey, recipient, items, log) {
       const lv = await api("/api/leaves");
       if (!lv.leaves) throw new Error("could not read pool leaves");
       const note = await SPC.loadNote(skey, items[k].box);
-      const w = await SPC.witnessInputs(note, lv.leaves, recipient, FEE_LAMPORTS);
+      const w = await SPC.witnessInputs(note, lv.leaves, items[k].to || recipient, FEE_LAMPORTS);
       const packed = await SPCUI.prove(w.inputs);
       log(`note ${k + 1}/${n}: sending the proof to the relayer…`);
       let r = await api("/api/relay", { ...w.pub, proof: SPC.hex(packed) }, "POST");
@@ -457,11 +457,11 @@ if ($("btnRxCheck")) $("btnRxCheck").onclick = checkIncoming;
 if ($("btnRxWithdraw")) $("btnRxWithdraw").onclick = async () => {
   try {
     await checkIncoming(); const ready = window.__rxReady || []; if (!ready.length) throw new Error("no incoming notes");
-    let addr = $("rxAddr").value.trim();
-    if (!addr) { const kp = solanaWeb3.Keypair.generate(); addr = kp.publicKey.toString(); localStorage.setItem("fresh_" + addr, JSON.stringify(Array.from(kp.secretKey))); $("rxAddr").value = addr; }
-    new solanaWeb3.PublicKey(addr);
+    let addr = $("rxAddr").value.trim(); let fan = false;
+    if (addr) new solanaWeb3.PublicKey(addr); else fan = true; // empty = one new one-time address per note, derived from the receive key
     const skey = await notesKey(); const t0 = Date.now(); const n = ready.length;
     const items = ready.map((box) => ({ box, at: t0 + 1000 * randBetween(WD_RANGE[0], WD_RANGE[1] + (WD_RANGE[1] - WD_RANGE[0]) * (n - 1)) })).sort((a, b) => a.at - b.at);
+    if (fan) { const rk0 = await receiveKey(skey); let ix = parseInt(localStorage.getItem("spc_exit_idx") || "0", 10); for (const it of items) { it.to = (await SPC.exitKey(rk0.priv, ix++)).publicKey.toString(); } localStorage.setItem("spc_exit_idx", String(ix)); window.__exitAddrs = items.map((x) => x.to); $("rxAddr").value = items.map((x) => x.to.slice(0, 6) + "…").join(" "); addr = items[0].to; }
     localStorage.setItem("spc_pending", JSON.stringify(await SPC.seal(skey, { recipient: addr, items })));
     const log = (t) => { $("rxStatus").textContent = t; };
     const res = await runWithdrawPlan(skey, addr, items, log);
