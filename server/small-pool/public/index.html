@@ -349,7 +349,7 @@ h1{margin-bottom:10px}
   <h2>🔒 Send</h2>
   <div class="step"><b>1</b>Recipient</div>
   <div class="row">
-    <input id="psRecipient" placeholder="Address, or empty for a new one">
+    <input id="psRecipient" placeholder="Address or receive code, or empty for a new address">
   </div>
   <div class="step"><b>2</b>Amount</div>
   <input id="psAmount" type="number" min="0" step="0.001" value="0.035" style="min-width:110px"> <span class="hint" style="margin:0">SOL</span>
@@ -361,6 +361,12 @@ h1{margin-bottom:10px}
     <button id="btnPrivateSend" class="primary" style="font-size:16px">🔒 Send privately</button>
   </div>
   <pre id="psResult"></pre>
+  <details class="limits" id="rxBox"><summary>Receive</summary>
+    <input id="rxCode" readonly placeholder="Your receive code (connect a wallet)">
+    <div class="row"><button id="btnRxCheck">Check incoming</button><button id="btnRxWithdraw">Withdraw received</button></div>
+    <input id="rxAddr" placeholder="Withdraw to (empty = new address)">
+    <div id="rxStatus" class="hint"></div>
+  </details>
   <details class="limits"><summary>Limits</summary><p>Deposits and recipients are public. The pool only breaks the link between them, and a small pool or timing can still link them.</p><p>This demo server creates and holds your note, so its operator can see it. Devnet test funds only.</p></details>
 </div>
 
@@ -408,13 +414,7 @@ h1{margin-bottom:10px}
       <input id="restoreFile" type="file" accept="application/json" style="display:none">
       <span id="backupMsg" class="hint"></span>
     </div>
-    <div class="row">
-      <input id="rxCode" readonly placeholder="Your receive code" style="min-width:260px">
-      <button id="btnRxCheck">Check incoming</button>
-      <input id="rxAddr" placeholder="Withdraw to (empty = new address)">
-      <button id="btnRxWithdraw">Withdraw received</button>
-      <span id="rxStatus" class="hint"></span>
-    </div>
+
     <div class="row mono">program: <span id="progId"></span> · pool vault (PDA): <span id="poolPda"></span></div>
     <div class="row mono">relayer: <span id="relayerPk"></span> · relayer bal: <span id="relayerBal"></span></div>
     <div class="row"><span id="validatorPill" class="pill">validator…</span></div>
