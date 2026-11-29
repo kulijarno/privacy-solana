@@ -316,6 +316,28 @@ const server = http.createServer(async (req, res) => {
     if (DEMO_BLOCKED.includes(url.pathname)) {
       return json(res, 403, { error: "dinonaktifkan di demo publik (deposit-only, tanpa wallet server)" });
     }
+    // Blind relay: accepts ONLY public inputs + proof (built on the client). No note secrets,
+    // no note index. The relayer pays gas; the client chooses when to call this (its own delay).
+    if (url.pathname === "/api/relay" && req.method === "POST") {
+      if (!process.env.REAL_WITHDRAW) return json(res, 403, { error: "real relay disabled" });
+      const b = await body(req);
+      const hex = (v, n) => typeof v === "string" && /^[0-9a-f]+$/i.test(v) && (n ? v.length === n * 2 : v.length > 0 && v.length <= 4096);
+      if (!(hex(b.root, 32) && hex(b.nullifier_hash, 32) && hex(b.recipient_hash, 32) && hex(b.proof) && typeof b.recipient === "string" && Number.isInteger(b.fee)))
+        return json(res, 400, { error: "bad bundle: need root, nullifier_hash, recipient_hash (32-byte hex), proof (hex), recipient, fee" });
+      if (b.fee !== FEE_LAMPORTS) return json(res, 400, { error: "fee must equal the pool fee " + FEE_LAMPORTS });
+      const own = new Set([readKeypairPub(PAYER), readKeypairPub(RELAYER), ...RELAYER_PATHS.map((p) => { try { return readKeypairPub(p); } catch { return ""; } })]);
+      if (own.has(b.recipient)) return json(res, 400, { error: "recipient is a depositor or relayer wallet: use a fresh address" });
+      try { const sg = await rpcPost("getSignaturesForAddress", [b.recipient, { limit: 1 }]); if (Array.isArray(sg) && sg.length) return json(res, 400, { error: "recipient already has on-chain history: use a fresh address", code: "RECIPIENT_NOT_FRESH" }); } catch {}
+      const rp = RELAYER_PATHS.length ? RELAYER_PATHS[Math.floor(Math.random() * RELAYER_PATHS.length)] : RELAYER;
+      const tf = path.join(os.tmpdir(), "relay-" + crypto.randomBytes(8).toString("hex") + ".json");
+      fs.writeFileSync(tf, JSON.stringify({ root: b.root, nullifier_hash: b.nullifier_hash, recipient: b.recipient, recipient_hash: b.recipient_hash, fee: b.fee, proof: b.proof }), { mode: 0o600 });
+      const r = await spcAsync(["--wallet", rp, "--keystore", NOTES, "--rpc", RPC, "relay", "--bundle", tf]);
+      try { fs.unlinkSync(tf); } catch {}
+      const sig = (r.out.match(/✓ withdraw: (\S+)/) || [])[1] || null;
+      if (r.status === 0 && sig) return json(res, 200, { ok: true, sig });
+      return json(res, 400, { ok: false, error: (r.out.match(/Error Code: (\w+)/) || [])[1] || "relay failed" });
+    }
+
     if (url.pathname === "/api/withdraw" && req.method === "POST") {
       const b0 = await body(req);
       // Demo publik: withdraw langsung diblok; withdraw TERJADWAL (one-click) jalan

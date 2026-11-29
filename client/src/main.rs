@@ -71,6 +71,14 @@ enum Cmd {
         /// Smart tamper: ganti recipient + recompute hash-nya — WAJIB ditolak PiMismatch (binding pw↔args)
         #[arg(long)]
         tamper_recipient_smart: Option<String>,
+        /// Blind-relayer path: build the proof locally, write a bundle (public inputs + proof, no secrets) to this file, and do NOT submit.
+        #[arg(long)]
+        prove_out: Option<PathBuf>,
+    },
+    /// Blind relay: submit a pre-built bundle (from `withdraw --prove-out`). Needs no note secrets; relayer is fee payer.
+    Relay {
+        #[arg(long)]
+        bundle: PathBuf,
     },
     /// Nilai kasus uji konsisten (Prover.toml) — bukti kompat klien↔circuit Poseidon.
     Probe,
@@ -185,7 +193,7 @@ fn main() -> Result<()> {
             }
             ks.save()?;
         }
-        Cmd::Withdraw { note, recipient, fee, no_proof, corrupt_proof, fake_root, tamper_recipient, tamper_recipient_smart } => {
+        Cmd::Withdraw { note, recipient, fee, no_proof, corrupt_proof, fake_root, tamper_recipient, tamper_recipient_smart, prove_out } => {
             let ks = note::Keystore::load(&keystore_path)?;
             let n = ks.notes.get(note).context("note tidak ada")?.clone();
             let leaf_index = n.leaf_index.context("note belum ter-deposit / belum Sync")?;
@@ -226,6 +234,16 @@ fn main() -> Result<()> {
                 println!("⚠ proof dikorupsi byte ke-100 (uji negatif M3d)");
             }
             drop(w); // zeroize file-level menyusul di M5
+            if let Some(out) = &prove_out {
+                let b = serde_json::json!({
+                    "root": hex::encode(root_now), "nullifier_hash": hex::encode(nullifier_hash),
+                    "recipient": recipient_pk.to_string(), "recipient_hash": hex::encode(recipient_hash),
+                    "fee": fee, "proof": hex::encode(&packed),
+                });
+                std::fs::write(out, serde_json::to_vec(&b)?)?;
+                println!("bundle written (public inputs + proof only, no secrets): {}", out.display());
+                return Ok(());
+            }
 
             // 4. Kirim tx (relayer = fee payer; recipient fresh address)
             let args_root = if fake_root {
@@ -248,6 +266,23 @@ fn main() -> Result<()> {
             let sig = tx::withdraw(&rpc, &relayer, &args)?;
             println!("✓ withdraw: {sig}");
             println!("  recipient: {recipient_pk} (saldo sebelum: {} lamports)", lamports(&rpc, &recipient_pk)?);
+        }
+        Cmd::Relay { bundle } => {
+            let relayer = tx::load_keypair(&wallet_path)?;
+            let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&bundle)?)?;
+            let h32 = |k: &str| -> Result<[u8; 32]> {
+                let b = hex::decode(v[k].as_str().context("missing field")?)?;
+                b.try_into().map_err(|_| anyhow::anyhow!("bad length for {k}"))
+            };
+            let recipient_pk: Pubkey = v["recipient"].as_str().context("recipient")?.parse()?;
+            let recipient_hash = h32("recipient_hash")?;
+            anyhow::ensure!(recipient_hash == note::recipient_hash_bytes(&recipient_pk), "recipient_hash does not match recipient");
+            let args = tx::WithdrawArgs {
+                root: h32("root")?, nullifier_hash: h32("nullifier_hash")?, recipient: recipient_pk, recipient_hash,
+                fee: v["fee"].as_u64().context("fee")?, proof: hex::decode(v["proof"].as_str().context("proof")?)?,
+            };
+            let sig = tx::withdraw(&rpc, &relayer, &args)?;
+            println!("✓ withdraw: {sig}");
         }
         Cmd::Probe => {
             let p = poseidon::probe_case()?;
