@@ -43,11 +43,11 @@ async function refreshStatus() {
   IS_DEMO = !!s.demo;
   // MODE DEMO PUBLIK: deposit SUNGGUHAN (devnet), withdraw = SIMULASI berlabel jelas
   // (proving key hanya ada di PC pemilik). Tidak ada wallet bernilai di balik demo.
-  if (IS_DEMO) {
+  if (IS_DEMO && !$("demoBanner")) {
     $("btnPrivateSend").textContent = "🔒 Kirim Privat (dimatikan di host demo)";
     $("btnPrivateSend").disabled = true;
     const bn = document.createElement("div");
-    bn.className = "warn"; bn.style.cssText = "margin:10px 0;padding:10px;border:2px solid #d9822b;border-radius:8px";
+    bn.id = "demoBanner"; bn.className = "warn"; bn.style.cssText = "margin:10px 0;padding:10px;border:2px solid #d9822b;border-radius:8px";
     bn.innerHTML = "⚠ <b>HOST DEMO (tanpa prover).</b> Di sini withdraw sungguhan <b>tidak tersedia</b> (server gratis tidak sanggup membuat proof). Agar dana devnet tidak tersangkut, <b>deposit dimatikan</b> di host ini. Untuk kirim sungguhan, jalankan versi dengan prover (PC atau host berprover). Halaman ini hanya untuk melihat tampilan dan alur.";
     const anchor = $("btnPrivateSend").parentNode; anchor.parentNode.insertBefore(bn, anchor);
   }
