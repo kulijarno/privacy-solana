@@ -43,6 +43,15 @@ echo "== solana-program =="
 grep -A1 'name = "solana-program"' Cargo.lock | head -4
 
 echo "== build sbf (stub-verifier, platform-tools v1.52 = rustc 1.89, edition2024 ok) =="
+# GUARD: stub-verifier builds accept ANY proof. Never deploy the resulting .so anywhere
+# with real funds. Require an explicit opt-in and leave a marker next to the artifact.
+if [ "${ALLOW_STUB_VERIFIER:-0}" != "1" ]; then
+  echo "REFUSING: this script builds with --features stub-verifier (no ZK check, any proof passes)."
+  echo "Re-run with ALLOW_STUB_VERIFIER=1 only for local plumbing tests. Never deploy that .so."
+  exit 2
+fi
+echo "!!! STUB VERIFIER BUILD: DO NOT DEPLOY !!!"
 (cd programs/shielded-pool && cargo-build-sbf --features stub-verifier --tools-version v1.52) 2>&1 | tail -18
+mkdir -p programs/shielded-pool/target/deploy && echo "built with stub-verifier: do not deploy" > programs/shielded-pool/target/deploy/STUB_VERIFIER_DO_NOT_DEPLOY
 echo "SBF_EXIT=$?"
 ls -la programs/shielded-pool/target/deploy/*.so 2>/dev/null || echo "NO .SO"
