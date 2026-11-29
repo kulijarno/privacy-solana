@@ -459,6 +459,18 @@ const server = http.createServer(async (req, res) => {
       // One-click: withdraw terjadwal (delay acak untuk privasi waktu). Serangan
       // (attack lab) tetap dieksekusi langsung seperti semula.
       if (!b.attack) {
+        // Fresh-recipient enforcement (heuristic #6/#7): refuse the depositor wallet, relayers,
+        // and any address that already has on-chain history, unless allowUsed is set.
+        if (process.env.REAL_WITHDRAW) {
+          const own = new Set([readKeypairPub(PAYER), readKeypairPub(RELAYER), ...RELAYER_PATHS.map((p) => { try { return readKeypairPub(p); } catch { return ""; } })]);
+          if (own.has(b.recipient)) return json(res, 400, { error: "recipient is a depositor or relayer wallet: use a fresh address" });
+          if (!b.allowUsed) {
+            try {
+              const sg = await rpcPost("getSignaturesForAddress", [b.recipient, { limit: 1 }]);
+              if (Array.isArray(sg) && sg.length) return json(res, 400, { error: "recipient already has on-chain history: use a fresh address (or pass allowUsed to override)", code: "RECIPIENT_NOT_FRESH" });
+            } catch {}
+          }
+        }
         const eta = Math.max(0, Math.min(86400, parseInt(b.delaySec ?? (WD_MIN + Math.floor(Math.random() * (WD_MAX - WD_MIN + 1))), 10)));
         const dup = [...WQ.values()].find((o) => o.noteIndex === +b.noteIndex && o.status !== "error");
         if (dup) return json(res, 200, { ok: true, queued: true, duplicate: true, jobId: dup.id, etaSec: dup.etaSec, feeLamports: dup.fee, simulated: !!(DEMO_CODE && !process.env.REAL_WITHDRAW), queue: queueInfo(dup) });
@@ -466,7 +478,7 @@ const server = http.createServer(async (req, res) => {
         // (>= WD_MAX) so two notes to one recipient do not land within about a minute.
         let eta2 = eta;
         const prior = [...WQ.values()].filter((o) => o.recipient === b.recipient && o.status !== "error");
-        if (prior.length && b.delaySec === undefined) {
+        if (prior.length) {
           const last = Math.max(...prior.map((o) => Math.round((o.createdAt || Date.now()) / 1000) + (o.etaSec || 0)));
           eta2 = Math.min(86400, Math.max(eta, last - Math.round(Date.now() / 1000) + WD_MAX + Math.floor(Math.random() * (WD_MAX - WD_MIN + 1))));
         }
