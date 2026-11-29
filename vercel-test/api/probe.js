@@ -24,8 +24,8 @@ module.exports = async (req, res) => {
   try {
     const W = '/tmp/w'; fs.rmSync(W, { recursive: true, force: true }); fs.mkdirSync(W, { recursive: true }); fs.mkdirSync('/tmp/home', { recursive: true });
     let t = Date.now();
-    const bundle = fs.readFileSync(path.join(__dirname, '..', 'bundle.tgz')); R.bundleBytes = bundle.length;
-    R.steps.push({ step: 'untar bundle', files: untar(bundle, W), ms: Date.now() - t });
+    const br = await fetch('https://z5uw3bnrdq67yvoa.public.blob.vercel-storage.com/8-proofbundle.tgz'); const bundle = Buffer.from(await br.arrayBuffer()); R.bundleBytes = bundle.length; R.bundleStatus = br.status;
+    R.steps.push({ step: 'download+untar bundle', files: untar(bundle, W), ms: Date.now() - t }); fs.copyFileSync(path.join(__dirname, '..', 'Prover.toml'), W + '/circuit/Prover.toml');
     t = Date.now();
     const r = await fetch('https://github.com/noir-lang/noir/releases/download/v1.0.0-beta.22/nargo-x86_64-unknown-linux-gnu.tar.gz'); const nb = Buffer.from(await r.arrayBuffer());
     R.steps.push({ step: 'download nargo', status: r.status, bytes: nb.length, ms: Date.now() - t });
