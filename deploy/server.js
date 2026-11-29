@@ -462,7 +462,15 @@ const server = http.createServer(async (req, res) => {
         const eta = Math.max(0, Math.min(86400, parseInt(b.delaySec ?? (WD_MIN + Math.floor(Math.random() * (WD_MAX - WD_MIN + 1))), 10)));
         const dup = [...WQ.values()].find((o) => o.noteIndex === +b.noteIndex && o.status !== "error");
         if (dup) return json(res, 200, { ok: true, queued: true, duplicate: true, jobId: dup.id, etaSec: dup.etaSec, feeLamports: dup.fee, simulated: !!(DEMO_CODE && !process.env.REAL_WITHDRAW), queue: queueInfo(dup) });
-        const j = { id: WQ_SEQ++, noteIndex: +b.noteIndex, recipient: b.recipient, fee: FEE_LAMPORTS, etaSec: eta, status: "scheduled", createdAt: Date.now(), demo: !!DEMO_CODE };
+        // Same recipient already queued: space this job after the latest one by a random gap
+        // (>= WD_MAX) so two notes to one recipient do not land within about a minute.
+        let eta2 = eta;
+        const prior = [...WQ.values()].filter((o) => o.recipient === b.recipient && o.status !== "error");
+        if (prior.length && b.delaySec === undefined) {
+          const last = Math.max(...prior.map((o) => Math.round((o.createdAt || Date.now()) / 1000) + (o.etaSec || 0)));
+          eta2 = Math.min(86400, Math.max(eta, last - Math.round(Date.now() / 1000) + WD_MAX + Math.floor(Math.random() * (WD_MAX - WD_MIN + 1))));
+        }
+        const j = { id: WQ_SEQ++, noteIndex: +b.noteIndex, recipient: b.recipient, fee: FEE_LAMPORTS, etaSec: eta2, status: "scheduled", createdAt: Date.now(), demo: !!DEMO_CODE };
         WQ.set(j.id, j);
         setTimeout(pumpQueue, Math.min(eta * 1000, 5000));
         return json(res, 200, { ok: true, queued: true, jobId: j.id, etaSec: eta, feeLamports: j.fee, simulated: !!(DEMO_CODE && !process.env.REAL_WITHDRAW), queue: queueInfo(j) });
