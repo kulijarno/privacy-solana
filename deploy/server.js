@@ -309,7 +309,8 @@ const server = http.createServer(async (req, res) => {
     }
     // Host demo (tanpa prover): blok juga endpoint yang membuat deposit/note, menjalankan perintah server, atau membaca file wallet.
     const DEMO_ONLY_BLOCKED = ["/api/deposit/prep", "/api/note/new", "/api/note/newbatch", "/api/graphtrace", "/api/analyst", "/api/verdict", "/api/bw/restore", "/api/ui-state"];
-    if (!process.env.REAL_WITHDRAW && DEMO_ONLY_BLOCKED.includes(url.pathname)) {
+    const ALWAYS_BLOCKED = ["/api/graphtrace", "/api/analyst", "/api/verdict", "/api/bw/restore", "/api/ui-state"];
+    if (ALWAYS_BLOCKED.includes(url.pathname) || (!process.env.REAL_WITHDRAW && DEMO_ONLY_BLOCKED.includes(url.pathname))) {
       return json(res, 403, { error: "dinonaktifkan di host demo (tanpa prover): tidak ada deposit atau note baru di sini" });
     }
     if (DEMO_BLOCKED.includes(url.pathname)) {
@@ -464,7 +465,7 @@ const server = http.createServer(async (req, res) => {
         const j = { id: WQ_SEQ++, noteIndex: +b.noteIndex, recipient: b.recipient, fee: FEE_LAMPORTS, etaSec: eta, status: "scheduled", createdAt: Date.now(), demo: !!DEMO_CODE };
         WQ.set(j.id, j);
         setTimeout(pumpQueue, Math.min(eta * 1000, 5000));
-        return json(res, 200, { ok: true, queued: true, jobId: j.id, etaSec: eta, feeLamports: j.fee, simulated: !!DEMO_CODE, queue: queueInfo(j) });
+        return json(res, 200, { ok: true, queued: true, jobId: j.id, etaSec: eta, feeLamports: j.fee, simulated: !!(DEMO_CODE && !process.env.REAL_WITHDRAW), queue: queueInfo(j) });
       }
       const args = ["--wallet", b.mode === "self" ? PAYER : RELAYER, "--keystore", NOTES, "--rpc", RPC,
         "withdraw", "--note", String(b.noteIndex), "--recipient", b.recipient];
