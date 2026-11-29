@@ -170,7 +170,8 @@ const RELAYER_PATHS = (process.env.RELAYER_KEYPAIRS || "").split(",").map((s) =>
 if (!RELAYER_PATHS.length) RELAYER_PATHS.push(RELAYER);
 // Gate efektif-K: withdraw DITAHAN sampai anonymity set >= K_MIN (0 = nonaktif;
 // produksi disarankan 10+). Fee SERAGAM untuk semua withdraw (output identik).
-const K_MIN = parseInt(process.env.POOL_K_MIN || "0", 10);
+// Default 10 outside the devnet fast-queue test mode (audit: 0 = gate off was a weak default).
+const K_MIN = parseInt(process.env.POOL_K_MIN || (process.env.DEVNET_FAST_QUEUE ? "0" : "10"), 10);
 const MIN_RELAYER = parseInt(process.env.MIN_RELAYER_LAMPORTS || "3000000", 10);
 const PROVE_EST = parseInt(process.env.PROVE_EST_SEC || "30", 10);
 const WQ = new Map(); let WQ_SEQ = 1; let RUNNING = 0;
