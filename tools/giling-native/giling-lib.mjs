@@ -1,0 +1,50 @@
+import {Connection,Keypair,PublicKey,Transaction,TransactionInstruction,SystemProgram,ComputeBudgetProgram} from '@solana/web3.js';
+import {buildPoseidon} from 'circomlibjs';
+import {createHash} from 'crypto';import {keccak_256} from '@noble/hashes/sha3';
+import fs from 'fs';import {execFileSync} from 'child_process';
+export const PID=new PublicKey('hsTaDCp9Ppy63AdMWPuvcscSZAK4LiY5gV7CYymEHna');
+export const FEE=3000000n, DEPTH=16, MEMO_LEN=160;
+const P=await buildPoseidon();const F=P.F;
+export const H=(...a)=>BigInt(F.toString(P(a.map(x=>BigInt(x)))));
+export const P_FR=21888242871839275222246405745257275088548364400416034343698204186575808495617n;
+export const [POOL]=PublicKey.findProgramAddressSync([Buffer.from('pool')],PID);
+export const le=(x)=>{const b=Buffer.alloc(32);let v=BigInt(x);for(let i=0;i<32;i++){b[i]=Number(v&255n);v>>=8n}return b};
+export const unle=(b)=>{let v=0n;for(let i=31;i>=0;i--)v=(v<<8n)|BigInt(b[i]);return v};
+export const rhash=(pk)=>{const h=Buffer.from(keccak_256(pk.toBytes()));return unle(h)%P_FR};
+export const rnd=()=>{const b=crypto.getRandomValues(new Uint8Array(31));return unle(Buffer.concat([Buffer.from(b),Buffer.alloc(1)]))};
+export const zeros=[0n];for(let i=1;i<DEPTH;i++)zeros.push(H(zeros[i-1],zeros[i-1]));
+export class Tree{constructor(){this.leaves=[]}
+ add(c){this.leaves.push(c);return this.leaves.length-1}
+ layers(){let L=[this.leaves.slice()];for(let l=0;l<DEPTH;l++){const cur=L[l],nx=[];for(let i=0;i<Math.max(1,Math.ceil(cur.length/2));i++){nx.push(H(i*2<cur.length?cur[i*2]:zeros[l],i*2+1<cur.length?cur[i*2+1]:zeros[l]))}L.push(nx)}return L}
+ root(){return this.layers()[DEPTH][0]}
+ path(idx){const L=this.layers();const pe=[],pi=[];let i=idx;for(let l=0;l<DEPTH;l++){const sib=i^1;pe.push(sib<L[l].length?L[l][sib]:zeros[l]);pi.push(i&1);i>>=1}return{pe,pi}}}
+export const note=(amt)=>({amt:BigInt(amt),secret:rnd(),nul:rnd()});
+export const commit=(n)=>H(n.amt,n.secret,n.nul);
+export function prove({tree,ins,outs,pubIn,pubOut,rh}){
+ // ins: [{note,idx}|null] x2 ; outs: [note,note]
+ const dummy=()=>({note:{amt:0n,secret:rnd(),nul:rnd()},idx:0,dummy:true});
+ const I=[0,1].map(k=>ins[k]||dummy());
+ const nfs=I.map(x=>H(x.note.nul,x.idx));
+ const ocs=outs.map(commit);
+ const paths=I.map(x=>x.dummy?{pe:Array(DEPTH).fill(0n),pi:Array(DEPTH).fill(0)}:tree.path(x.idx));
+ const root=I.some(x=>!x.dummy)?tree.root():tree.root();
+ const arr=(a)=>'['+a.map(x=>`"${x}"`).join(', ')+']';
+ const arrb=(a)=>'['+a.map(x=>x?'true':'false').join(', ')+']';
+ const toml=[`root="${root}"`,`nf0="${nfs[0]}"`,`nf1="${nfs[1]}"`,`out_c0="${ocs[0]}"`,`out_c1="${ocs[1]}"`,`public_in="${pubIn}"`,`public_out="${pubOut}"`,`fee="${FEE}"`,`recipient_hash="${rh}"`,
+  `in_amt=${arr(I.map(x=>x.note.amt))}`,`in_secret=${arr(I.map(x=>x.note.secret))}`,`in_nul=${arr(I.map(x=>x.note.nul))}`,
+  `in_pe=[${paths.map(p=>arr(p.pe)).join(', ')}]`,`in_pi=[${paths.map(p=>arrb(p.pi)).join(', ')}]`,
+  `out_amt=${arr(outs.map(o=>o.amt))}`,`out_secret=${arr(outs.map(o=>o.secret))}`,`out_nul=${arr(outs.map(o=>o.nul))}`].join('\n');
+ const wd=fs.mkdtempSync('/tmp/gil-');fs.cpSync('/tmp/ps/circuits/giling',wd,{recursive:true,filter:s=>!s.endsWith('.toml')||s.endsWith('Nargo.toml')});
+ fs.writeFileSync(wd+'/Prover.toml',toml);
+ const T=process.env.HOME+'/tools';const t0=Date.now();
+ execFileSync(T+'/nargo',['execute'],{cwd:wd,stdio:'pipe'});
+ execFileSync(T+'/sunspot-bin',['prove','target/giling.json','target/giling.gz','target/giling.ccs','target/giling.pk'],{cwd:wd,stdio:'pipe'});
+ const proof=fs.readFileSync(wd+'/target/giling.proof');fs.rmSync(wd,{recursive:true});
+ return{root,nfs,ocs,proof,ms:Date.now()-t0};}
+export function ix({root,nfs,ocs,pubIn,pubOut,rh,proof,memo,recipient,relayer}){
+ const disc=createHash('sha256').update('global:transact').digest().subarray(0,8);
+ const u64=(v)=>{const b=Buffer.alloc(8);b.writeBigUInt64LE(BigInt(v));return b};
+ const vec=(b)=>Buffer.concat([(()=>{const l=Buffer.alloc(4);l.writeUInt32LE(b.length);return l})(),b]);
+ const data=Buffer.concat([disc,le(root),le(nfs[0]),le(nfs[1]),le(ocs[0]),le(ocs[1]),u64(pubIn),u64(pubOut),le(rh),vec(proof),vec(memo)]);
+ const nfp=(n)=>PublicKey.findProgramAddressSync([Buffer.from('nf'),le(n)],PID)[0];
+ return new TransactionInstruction({programId:PID,data,keys:[{pubkey:POOL,isSigner:false,isWritable:true},{pubkey:nfp(nfs[0]),isSigner:false,isWritable:true},{pubkey:nfp(nfs[1]),isSigner:false,isWritable:true},{pubkey:recipient,isSigner:false,isWritable:true},{pubkey:relayer,isSigner:true,isWritable:true},{pubkey:SystemProgram.programId,isSigner:false,isWritable:false}]});}

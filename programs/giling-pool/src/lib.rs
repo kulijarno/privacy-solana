@@ -11,7 +11,7 @@ use anchor_lang::solana_program::{keccak, system_program};
 // Endianness::LittleEndian ↔ klien serialize field → 32 byte LE (client/src/poseidon.rs).
 use solana_poseidon::{hashv, Endianness, Parameters};
 
-declare_id!("FDqtRa8tWEMZYtJgZosegJxm2LoiAB3E9X1wmpTB3WwM");
+declare_id!("hsTaDCp9Ppy63AdMWPuvcscSZAK4LiY5gV7CYymEHna");
 
 // GILING (devnet EXPERIMENT, not audited): hidden-amount notes, one transact instruction for deposit/transfer/withdraw.
 pub const FEE_LAMPORTS: u64 = 3_000_000; // fixed fee per transaction, paid from the pool to the relayer
@@ -82,6 +82,7 @@ impl Pool {
     }
 
     /// Insert leaf pada next_index; kembalikan root baru. (Merkle tree append-only.)
+    #[inline(never)]
     fn insert(&mut self, leaf: &[u8; 32]) -> Result<()> {
         require!(self.next_index < (1u64 << TREE_HEIGHT), ErrorCode::TreeFull);
 
@@ -157,11 +158,11 @@ pub struct Initialize<'info> {
 #[instruction(root: [u8; 32], nf0: [u8; 32], nf1: [u8; 32])]
 pub struct Transact<'info> {
     #[account(mut, seeds = [b"pool"], bump = pool.bump)]
-    pub pool: Account<'info, Pool>,
+    pub pool: Box<Account<'info, Pool>>,
     #[account(init, payer = relayer, space = 8 + 33, seeds = [b"nf", nf0.as_ref()], bump)]
-    pub nullifier0: Account<'info, Nullifier>,
+    pub nullifier0: Box<Account<'info, Nullifier>>,
     #[account(init, payer = relayer, space = 8 + 33, seeds = [b"nf", nf1.as_ref()], bump)]
-    pub nullifier1: Account<'info, Nullifier>,
+    pub nullifier1: Box<Account<'info, Nullifier>>,
     /// CHECK: recipient of a public withdrawal; bound to the proof via keccak recipient_hash. For deposits and transfers pass any account (the relayer).
     #[account(mut)]
     pub recipient: AccountInfo<'info>,
@@ -248,6 +249,7 @@ pub mod giling_pool {
     }
 }
 
+#[inline(never)]
 fn verify_proof(
     root: &[u8; 32], nf0: &[u8; 32], nf1: &[u8; 32], oc0: &[u8; 32], oc1: &[u8; 32],
     public_in: u64, public_out: u64, recipient_hash: &[u8; 32], proof_bytes: &[u8],
