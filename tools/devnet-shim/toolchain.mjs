@@ -21,7 +21,7 @@ const ixDisc = (n) => createHash('sha256').update(`global:${n}`).digest().slice(
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
 const rpcUrl = opt('--url') || opt('--rpc') || process.env.RPC_URL || 'https://api.devnet.solana.com';
 const conn = new Connection(rpcUrl, 'confirmed');
-const CMDS = ['new-note', 'notes', 'sync', 'deposit', 'withdraw', 'note-commit', 'relay'];
+const CMDS = ['new-note', 'notes', 'sync', 'deposit', 'withdraw', 'note-commit', 'relay', 'leaves'];
 
 async function newKeypair(file) {
   const kp = await webcrypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
@@ -98,6 +98,10 @@ if (cmd === 'deposit') {
   ks[idx].deposit_sig = sig; saveKs(ks);
   console.log(`deposit note #${idx} -> 1 SOL\n✓ deposit: ${sig}`);
   process.exit(0);
+}
+if (cmd === 'leaves') {
+  try { const out = execFileSync('node', ['/downloads/privacy-solana-work/small-pool.mjs', 'leaves'], { encoding: 'utf8', cwd: '/downloads/privacy-solana-work', env: { ...process.env, NODE_PATH: '/downloads/privacy-solana-work/node_modules' } }); console.log(out.trim().split('\n').pop()); process.exit(0); }
+  catch (e) { console.error(String(e.stderr || e.message).slice(-300)); process.exit(1); }
 }
 if (cmd === 'relay') {
   try {

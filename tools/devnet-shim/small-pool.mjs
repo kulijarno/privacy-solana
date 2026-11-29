@@ -42,6 +42,14 @@ if (cmd === 'init') {
   const ixs = [ComputeBudgetProgram.setComputeUnitLimit({ units: 300000 }), ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 1000 }), ix];
   const sig = await sendAndConfirmTransaction(conn, new Transaction().add(...ixs), [relayer], { commitment: 'confirmed' });
   console.log('relay to', RECIP.toBase58(), 'relayer', relayer.publicKey.toBase58(), sig);
+} else if (cmd === 'leaves') {
+  const depDisc = createHash('sha256').update('event:DepositEvent').digest().subarray(0, 8);
+  let sigs = [], before; for (;;) { const page = await rpc('getSignaturesForAddress', [POOL.toBase58(), before ? { limit: 100, before } : { limit: 100 }]); if (!page.length) break; sigs.push(...page.map(s => s.signature)); before = page[page.length - 1].signature; if (page.length < 100) break; }
+  const deposits = new Map(); const CF = '/tmp/small-leaves-cache2.json'; const cache = fs.existsSync(CF) ? JSON.parse(fs.readFileSync(CF, 'utf8')) : {};
+  let ncnt = 0; for (const s of sigs) { if (!(s in cache)) { await sleep(250); if (++ncnt % 25 === 0) fs.writeFileSync(CF, JSON.stringify(cache)); const tx = await rpc('getTransaction', [s, { encoding: 'json', maxSupportedTransactionVersion: 0 }]); cache[s] = null; if (!tx) { delete cache[s]; continue; } if (!tx.meta.err) for (const line of tx.meta.logMessages || []) { if (!line.startsWith('Program data: ')) continue; const raw = Buffer.from(line.slice(14).trim(), 'base64'); if (raw.length < 48 || !raw.subarray(0, 8).equals(depDisc)) continue; (cache[s] = cache[s] || []).push([Number(raw.subarray(8).readBigUInt64LE(32)), raw.subarray(8, 40).toString('hex')]); } } for (const e of (cache[s] || [])) deposits.set(e[0], Buffer.from(e[1], 'hex')); }
+  fs.writeFileSync(CF, JSON.stringify(cache));
+  const n = Math.max(...deposits.keys()) + 1; const leaves = []; for (let i = 0; i < n; i++) { if (!deposits.has(i)) throw new Error('missing leaf ' + i); leaves.push(deposits.get(i)); }
+  console.log(JSON.stringify(leaves.map(l => Buffer.from(l).toString('hex'))));
 } else if (cmd === 'withdraw') {
   const note = JSON.parse(fs.readFileSync(process.argv[3], 'utf8')); const RECIP = new PublicKey(process.argv[4]); const relayer = kp(process.argv[5]); const FEE = BigInt(process.argv[6] || 500000);
   const depDisc = createHash('sha256').update('event:DepositEvent').digest().subarray(0, 8);

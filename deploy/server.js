@@ -316,6 +316,14 @@ const server = http.createServer(async (req, res) => {
     if (DEMO_BLOCKED.includes(url.pathname)) {
       return json(res, 403, { error: "dinonaktifkan di demo publik (deposit-only, tanpa wallet server)" });
     }
+    // Public pool data only (commitments in leaf order). Lets a client build its own Merkle path.
+    if (url.pathname === "/api/leaves" && req.method === "GET") {
+      try {
+        const out = await memoAsync("leaves", 8000, async () => (await spcAsync(["leaves"])).out);
+        const arr = JSON.parse(out.trim().split("\n").pop());
+        return json(res, 200, { leaves: arr, programId: PROGRAM_ID });
+      } catch (e) { return json(res, 500, { error: "leaves unavailable" }); }
+    }
     // Blind relay: accepts ONLY public inputs + proof (built on the client). No note secrets,
     // no note index. The relayer pays gas; the client chooses when to call this (its own delay).
     if (url.pathname === "/api/relay" && req.method === "POST") {
@@ -362,7 +370,7 @@ const server = http.createServer(async (req, res) => {
       const f = path.normalize(path.join(PUBLIC, url.pathname));
       if (!f.startsWith(PUBLIC)) return json(res, 403, { error: "forbidden" });
       if (fs.existsSync(f) && fs.statSync(f).isFile()) {
-        const mime = { ".js": "application/javascript", ".html": "text/html; charset=utf-8", ".css": "text/css" }[path.extname(f)] || "application/octet-stream";
+        const mime = { ".js": "application/javascript", ".html": "text/html; charset=utf-8", ".css": "text/css", ".wasm": "application/wasm" }[path.extname(f)] || "application/octet-stream";
         res.writeHead(200, { "Content-Type": mime });
         return res.end(fs.readFileSync(f));
       }

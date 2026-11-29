@@ -1,0 +1,39 @@
+<!doctype html><meta charset=utf-8><script src=wasm_exec.js></script><script src=spcclient.js></script><script>
+const files=new Map(), fds=new Map(); let nextfd=10; const enosys=()=>{const e=new Error('enosys');e.code='ENOSYS';return e};
+const enoent=()=>{const e=new Error('enoent');e.code='ENOENT';return e};
+const st=(sz,dir)=>({dev:0,ino:0,mode:dir?0o40755:0o100644,nlink:1,uid:0,gid:0,rdev:0,size:sz,blksize:4096,blocks:0,atimeMs:0,mtimeMs:0,ctimeMs:0,isDirectory:()=>!!dir});
+const norm=p=>p.replace(/^\.\//,'');
+const out=[];const dec=new TextDecoder();
+const fsx=globalThis.fs;
+fsx.open=(p,fl,m,cb)=>{p=norm(p);const creat=(fl&64)!==0;if(!files.has(p)){if(creat||(fl&1)||(fl&2))files.set(p,new Uint8Array(0));else return cb(enoent())}if(creat&&(fl&512))files.set(p,new Uint8Array(0));const fd=nextfd++;fds.set(fd,{p,pos:0});cb(null,fd)};
+fsx.close=(fd,cb)=>{fds.delete(fd);cb(null)};
+fsx.fstat=(fd,cb)=>{const f=fds.get(fd);cb(null,st(files.get(f.p).length))};
+fsx.stat=fsx.lstat=(p,cb)=>{p=norm(p);if(files.has(p))cb(null,st(files.get(p).length));else if(p==='.'||p==='/'||p==='')cb(null,st(0,1));else cb(enoent())};
+fsx.read=(fd,buf,off,len,pos,cb)=>{const f=fds.get(fd),d=files.get(f.p);const at=pos==null?f.pos:pos;const n=Math.max(0,Math.min(len,d.length-at));buf.set(d.subarray(at,at+n),off);if(pos==null)f.pos+=n;cb(null,n)};
+const ow=fsx.write;
+fsx.write=(fd,buf,off,len,pos,cb)=>{if(fd<=2){const s=dec.decode(buf.subarray(off,off+len));out.push(s);return ow.call(fsx,fd,buf,off,len,pos,cb)}
+ const f=fds.get(fd);let d=files.get(f.p);const at=pos==null?f.pos:pos;if(at+len>d.length){const n=new Uint8Array(at+len);n.set(d);d=n;files.set(f.p,d)}d.set(buf.subarray(off,off+len),at);if(pos==null)f.pos+=len;cb(null,len)};
+
+async function provePacked(inputs){
+ const circ=await (await fetch('withdraw.json')).json();
+ const t1=performance.now(); const wit=await SPC.witness(circ,inputs,'acvm_js_bg.wasm','noirc_abi_wasm_bg.wasm'); const t2=performance.now();
+ for(const f of ['withdraw.json','withdraw.ccs','withdraw.pk']) files.set(f,new Uint8Array(await (await fetch(f)).arrayBuffer()));
+ files.set('withdraw.gz',new Uint8Array(wit)); files.delete('withdraw.proof'); files.delete('withdraw.pw'); out.length=0;
+ const go=new Go();go.argv=['sunspot','prove','withdraw.json','withdraw.gz','withdraw.ccs','withdraw.pk'];
+ const {instance}=await WebAssembly.instantiateStreaming(fetch('sunspot.wasm'),go.importObject); await go.run(instance); const t3=performance.now();
+ const pr=files.get('withdraw.proof'),pw=files.get('withdraw.pw'); const packed=new Uint8Array(4+pr.length+pw.length); new DataView(packed.buffer).setUint32(0,pr.length,true); packed.set(pr,4); packed.set(pw,4+pr.length);
+ return {packed,witness_ms:Math.round(t2-t1),prove_ms:Math.round(t3-t2)}}
+window.e2e=async function(depSecret,pass){
+ const log={}; const q=location.search; const conn=new SPC.Connection('https://api.devnet.solana.com','confirmed');
+ const cfg=await (await fetch('/api/leaves'+q)).json(); log.prog=cfg.programId;
+ const signer=SPC.Keypair.fromSecretKey(Uint8Array.from(depSecret)); log.depositor=signer.publicKey.toBase58();
+ const note=await SPC.newNote(); const idx=await SPC.saveNote(pass,note); const back=await SPC.loadNote(pass,idx); log.stored_encrypted=back.commitment===note.commitment && !JSON.stringify(localStorage).includes(note.secret);
+ log.deposit_sig=await SPC.deposit(conn,cfg.programId,signer,note.commitment);
+ let leaves; for(let i=0;i<30;i++){leaves=(await (await fetch('/api/leaves'+q)).json()).leaves; if(leaves.includes(note.commitment))break; await new Promise(r=>setTimeout(r,4000))}
+ log.leaf_found=leaves.includes(note.commitment); log.leaves=leaves.length;
+ const recip=SPC.Keypair.generate().publicKey.toBase58(); log.recipient=recip;
+ const w=await SPC.witnessInputs(back,leaves,recip,1000000); const pr=await provePacked(w.inputs); log.witness_ms=pr.witness_ms; log.prove_ms=pr.prove_ms;
+ const bundle={...w.pub,proof:SPC.hex(pr.packed)}; const t=performance.now();
+ const r=await fetch('/api/relay'+q,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(bundle)}); log.relay=await r.json(); log.relay_ms=Math.round(performance.now()-t);
+ return log}
+</script>
