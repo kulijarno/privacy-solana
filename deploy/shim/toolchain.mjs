@@ -72,12 +72,14 @@ async function fetchLeaves() {
 }
 
 if (cmd === 'new-note') {
-  const ks = loadKs();
-  const secret = randomBytes(32), nullifier = randomBytes(32);
-  const commitment = H2(secret, nullifier);
-  ks.push({ secret_hex: secret.toString('hex'), nullifier_hex: nullifier.toString('hex'), leaf_index: null, commitment_hex: commitment.toString('hex'), deposit_sig: null });
+  const ks = loadKs(); const cnt = Math.max(1, Math.min(20, parseInt(opt('--count') || '1')));
+  for (let i = 0; i < cnt; i++) {
+    const secret = Buffer.concat([randomBytes(31), Buffer.alloc(1)]), nullifier = Buffer.concat([randomBytes(31), Buffer.alloc(1)]);
+    const commitment = H2(secret, nullifier);
+    ks.push({ secret_hex: secret.toString('hex'), nullifier_hex: nullifier.toString('hex'), leaf_index: null, commitment_hex: commitment.toString('hex'), deposit_sig: null });
+    console.log(`note #${ks.length - 1} dibuat\n  commitment: 0x${commitment.toString('hex')}`);
+  }
   saveKs(ks);
-  console.log(`note #${ks.length - 1} dibuat\n  commitment: 0x${commitment.toString('hex')}`);
   process.exit(0);
 }
 if (cmd === 'sync') {
