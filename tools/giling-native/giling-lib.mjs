@@ -49,12 +49,19 @@ export function ix({root,nfs,ocs,pubIn,pubOut,rh,proof,memo,recipient,relayer}){
  const nfp=(n)=>PublicKey.findProgramAddressSync([Buffer.from('nf'),le(n)],PID)[0];
  return new TransactionInstruction({programId:PID,data,keys:[{pubkey:POOL,isSigner:false,isWritable:true},{pubkey:nfp(nfs[0]),isSigner:false,isWritable:true},{pubkey:nfp(nfs[1]),isSigner:false,isWritable:true},{pubkey:recipient,isSigner:false,isWritable:true},{pubkey:relayer,isSigner:true,isWritable:true},{pubkey:SystemProgram.programId,isSigner:false,isWritable:false}]});}
 export async function syncTree(conn){
- const evs=[];let before;
- for(;;){const sigs=await conn.getSignaturesForAddress(POOL,{before,limit:1000});if(!sigs.length)break;
-  for(const s of sigs){if(s.err)continue;const t=await conn.getTransaction(s.signature,{maxSupportedTransactionVersion:0});
-   for(const l of t.meta.logMessages||[]){if(!l.startsWith('Program data: '))continue;const b=Buffer.from(l.slice(14),'base64');
+ const CF='/tmp/giling-evcache.json';let cache={};try{cache=JSON.parse(fs.readFileSync(CF))}catch(e){}
+ const sl=ms=>new Promise(r=>setTimeout(r,ms));
+ const sigs=[];let before;
+ for(;;){let page;for(let a=0;a<30;a++){try{page=await conn.getSignaturesForAddress(POOL,{before,limit:1000});break}catch(e){await sl(2000)}}
+  if(!page.length)break;sigs.push(...page);before=page[page.length-1].signature;if(page.length<1000)break}
+ const evs=[];
+ for(const s of sigs){if(s.err)continue;
+  if(!cache[s.signature]){let t;for(let a=0;a<40;a++){try{t=await conn.getTransaction(s.signature,{maxSupportedTransactionVersion:0});if(t)break}catch(e){}await sl(1500)}
+   if(!t)throw new Error('getTransaction failed '+s.signature);
+   let ev=null;for(const l of t.meta.logMessages||[]){if(!l.startsWith('Program data: '))continue;const b=Buffer.from(l.slice(14),'base64');
     const d=createHash('sha256').update('event:TransactEvent').digest().subarray(0,8);if(!b.subarray(0,8).equals(d))continue;
-    evs.push({sig:s.signature,nf0:unle(b.subarray(8,40)),nf1:unle(b.subarray(40,72)),oc0:unle(b.subarray(72,104)),oc1:unle(b.subarray(104,136)),idx:Number(b.readBigUInt64LE(136)),memo:b.subarray(148+4-4+4)})}}
-  before=sigs[sigs.length-1].signature;if(sigs.length<1000)break}
- evs.sort((a,b)=>a.idx-b.idx);const tree=new Tree();for(const e of evs){tree.leaves[e.idx]=e.oc0;tree.leaves[e.idx+1]=e.oc1}
+    ev={oc0:unle(b.subarray(72,104)).toString(),oc1:unle(b.subarray(104,136)).toString(),idx:Number(b.readBigUInt64LE(136))}}
+   cache[s.signature]=ev;fs.writeFileSync(CF,JSON.stringify(cache));await sl(200)}
+  if(cache[s.signature])evs.push({sig:s.signature,...cache[s.signature]})}
+ evs.sort((a,b)=>a.idx-b.idx);const tree=new Tree();for(const e of evs){tree.leaves[e.idx]=BigInt(e.oc0);tree.leaves[e.idx+1]=BigInt(e.oc1)}
  return{tree,evs}}
