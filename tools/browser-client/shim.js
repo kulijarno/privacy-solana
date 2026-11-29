@@ -1,2 +1,2 @@
-import {Buffer} from 'buffer'; import process from 'process';
-globalThis.Buffer=globalThis.Buffer||Buffer; globalThis.process=globalThis.process||process;
+import {Buffer as B} from 'buffer'; import proc from 'process';
+export const Buffer = B; export const process = proc;

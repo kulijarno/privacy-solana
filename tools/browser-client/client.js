@@ -33,4 +33,4 @@ async function witnessInputs(note,leavesHex,recipient,fee){await init();const m=
  const nh=hash2(n,u64(m.LEAF));const rh=frToLe(leToFr(await keccak(new PublicKey(recipient).toBytes())));
  return {inputs:{secret:dec(s),nullifier:dec(n),root:dec(m.root),nullifier_hash:dec(nh),recipient_hash:dec(rh),fee:String(fee),path_elements:m.pe.map(dec),path_indices:m.pi},pub:{root:hex(m.root),nullifier_hash:hex(nh),recipient,recipient_hash:hex(rh),fee}}}
 async function witness(circuit,inputs,acvmUrl,abiUrl){await initACVM(fetch(acvmUrl));await initNoirC(fetch(abiUrl));const r=await new Noir(circuit).execute(inputs);return r.witness}
-window.SPC={init,newNote,saveNote,loadNote,deposit,witnessInputs,witness,Connection,Keypair,PublicKey,SystemProgram,Transaction,hex,unhex};
+window.SPC={openBox:open,init,newNote,saveNote,loadNote,deposit,witnessInputs,witness,Connection,Keypair,PublicKey,SystemProgram,Transaction,hex,unhex};

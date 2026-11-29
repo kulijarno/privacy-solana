@@ -297,6 +297,7 @@ async function privateSend(recipient, solAmount, useJitter) {
   window.__depSigs = [];
   const log = (s) => { $("psResult").textContent = s; };
   if (!activePk()) throw new Error("Wallet not connected. Connect Phantom (top right) first.");
+  if (walletType === "keypad") throw new Error("Connect Phantom or the browser wallet to send.");
   try { new solanaWeb3.PublicKey(recipient); } catch { throw new Error("The recipient is not a valid Solana address (leave empty for a new one)."); }
   // sanity: self-send merusak privasi (link A→A tetap terbaca sebagai milikmu)
   if (recipient === activePk()) throw new Error("The recipient is your own wallet, so there is no privacy. Use another address (🎲).");
@@ -309,9 +310,14 @@ async function privateSend(recipient, solAmount, useJitter) {
     const need = n * NOTE_LAMPORTS + 30000 * n;
     if (bal < need) throw new Error(`this wallet has ${fmtSol(bal)} devnet SOL and needs about ${fmtSol(need)}. Get devnet SOL at https://faucet.solana.com and make sure Phantom is on Devnet.`);
   } catch (e) { if (/saldo DEVNET/.test(e.message)) throw e; }
-  let nb = await api("/api/note/newbatch", { count: n }, "POST");
-  if (!nb.ok) { await sleepSec(3); nb = await api("/api/note/newbatch", { count: n }, "POST"); }
-  if (!nb.ok) throw new Error("could not create notes: " + (nb.error || ("HTTP " + nb.status)));
+  await SPC.init();
+  const skey = await SPCUI.storageKey(walletType, walletType === "browser" ? (BROWSER_KP || browserKeypair()).secretKey : null);
+  const cfgp = await api("/api/leaves");
+  if (!cfgp.programId) throw new Error("could not read the pool from the server");
+  const st0 = await api("/api/status");
+  const mine = [];
+  for (let i = 0; i < n; i++) { const nt = await SPC.newNote(); const idx = await SPC.saveNote(skey, nt); mine.push({ index: idx, commitment_hex: nt.commitment, note: nt }); }
+  const nb = { ok: true, programId: cfgp.programId, poolPda: st0.poolPda, notes: mine.map((x) => ({ index: x.index, commitment_hex: x.commitment_hex })) };
   const indexes = nb.notes.map((x) => x.index);
   localStorage.setItem("pp_pending", JSON.stringify({ stage: "created", indexes, recipient, ts: Date.now() }));
   window.__prep = nb;
@@ -322,27 +328,28 @@ async function privateSend(recipient, solAmount, useJitter) {
   dsigs.forEach((x) => window.__depSigs.push(x));
   localStorage.setItem("pp_pending", JSON.stringify({ stage: "deposited", indexes, recipient, dsig, ts: Date.now() }));
   log(`✓ ${n} deposit(s) in one transaction: ${dsig}`);
-  await api("/api/sync", {}, "POST");
   const order = shuffleArr([...indexes]);
-  const jobs = [];
-  for (let k = 0; k < n; k++) {
-    const d = randBetween(WD_RANGE[0], WD_RANGE[1] + (WD_RANGE[1] - WD_RANGE[0]) * (n - 1)); // jeda INDEPENDEN per note, jendela melebar per note tambahan (simulasi: top-1 turun 18.9%→7.4% di 60 user/jam)
-    const r = await scheduleWithdraw(order[k], recipient, d);
-    jobs.push({ jobId: r.jobId, etaSec: r.etaSec, simulated: !!r.simulated });
-    localStorage.setItem("pp_pending", JSON.stringify({ stage: "scheduled", indexes, recipient, dsig, jobIds: jobs.map((x) => x.jobId), ts: Date.now() }));
-    log(`✓ withdraw ${k + 1}/${n} scheduled, starts in ~${r.etaSec}s (random delay)${r.simulated ? " [SIMULATED in demo]" : ""}…`);
-  }
+  // Each note is withdrawn after its own random delay, chosen here. The page must stay open.
   const results = [];
-  for (let k = 0; k < jobs.length; k++) {
-    log(`waiting for withdraw ${k + 1}/${n}…`);
-    const j = await pollWithdraw(jobs[k].jobId, (jj, q) => {
-      const st = jj.status === "awaiting-k" ? `on hold: not enough users in the pool (K=${jj.k ?? "?"}/${jj.kMin ?? "?"})`
-        : jj.status === "running" ? "proving and sending…"
-        : `delay privasi tersisa ~${q ? q.etaRemainingSec : "?"}s${q && q.slotSec ? ` · mode slot: 1 withdraw/${Math.round(q.slotSec / 60) || q.slotSec + "s"} mnt, slot berikutnya ~${q.nextSlotInSec}s` : ""}${q && q.eligibleAhead ? ` · ${q.eligibleAhead} job lain eligible (${q.running}/${q.workers} worker sibuk)` : ""}`;
-      log(`withdraw ${k + 1}/${n}: ${st}`);
-    });
-    results.push(j);
-    if (j.status === "error") throw new Error("withdraw rejected on-chain" + (j.errorCode ? ": " + j.errorCode : "") + (j.error ? " — " + j.error.slice(0, 160) : ""));
+  const byIdx = new Map(mine.map((x) => [x.index, x.note]));
+  const t0 = Date.now();
+  const plan = order.map((idx) => ({ idx, at: t0 + 1000 * randBetween(WD_RANGE[0], WD_RANGE[1] + (WD_RANGE[1] - WD_RANGE[0]) * (n - 1)) }));
+  plan.sort((x, y) => x.at - y.at);
+  for (let k = 0; k < plan.length; k++) {
+    const wait = plan[k].at - Date.now();
+    log(`note ${k + 1}/${n}: waiting for its random delay (~${Math.max(0, Math.round(wait / 1000))}s). Keep this page open.`);
+    if (wait > 0) await sleepSec(wait / 1000);
+    log(`note ${k + 1}/${n}: building the proof on this device…`);
+    const lv = await api("/api/leaves");
+    if (!lv.leaves) throw new Error("could not read pool leaves");
+    const note = byIdx.get(plan[k].idx);
+    const w = await SPC.witnessInputs(note, lv.leaves, recipient, FEE_LAMPORTS);
+    const packed = await SPCUI.prove(w.inputs);
+    log(`note ${k + 1}/${n}: sending the proof to the relayer…`);
+    const r = await api("/api/relay", { ...w.pub, proof: SPC.hex(packed) }, "POST");
+    if (!r.ok) throw new Error("withdraw rejected" + (r.error ? ": " + r.error : ""));
+    results.push({ status: "done", sig: r.sig });
+    localStorage.setItem("pp_pending", JSON.stringify({ stage: "sent", done: k + 1, of: n, ts: Date.now() }));
   }
   localStorage.removeItem("pp_pending");
   return results;
@@ -383,6 +390,16 @@ async function doDeposit(noteIdx) {
   return sig;
 }
 
+// ---------- encrypted notes backup ----------
+async function notesKey() { return SPCUI.storageKey(walletType, walletType === "browser" ? (BROWSER_KP || browserKeypair()).secretKey : null); }
+if ($("btnBackup")) $("btnBackup").onclick = async () => {
+  try { if (!activePk()) throw new Error("connect a wallet first"); const n = await SPCUI.exportBackup(await notesKey()); $("backupMsg").textContent = n + " note(s) saved to a file."; } catch (e) { $("backupMsg").textContent = "✗ " + e.message; }
+};
+if ($("btnRestore")) $("btnRestore").onclick = () => $("restoreFile").click();
+if ($("restoreFile")) $("restoreFile").onchange = async (ev) => {
+  try { if (!activePk()) throw new Error("connect a wallet first"); const f = ev.target.files[0]; if (!f) return; const n = await SPCUI.importBackup(await notesKey(), await f.text()); $("backupMsg").textContent = n + " note(s) restored."; } catch (e) { $("backupMsg").textContent = "✗ " + e.message; } ev.target.value = "";
+};
+
 // ---------- event handlers ----------
 $("btnBrowser").onclick = async () => {
   const isNew = !browserKeypair();
@@ -394,7 +411,7 @@ $("btnBrowser").onclick = async () => {
   await refreshWallet();
   $("walletInfo").textContent += isNew ? " — didanai faucet ✓" : " — dipulihkan ✓";
 };
-$("btnKeypad").onclick = async () => {
+if ($("btnKeypad")) $("btnKeypad").onclick = async () => {
   await api("/api/keypad/new", {}, "POST");
   const st = await refreshStatus();
   KEYPAD_PK = st.payer;

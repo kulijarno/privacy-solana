@@ -402,8 +402,11 @@ h1{margin-bottom:10px}
   <div class="panel">
     <h2>Wallet and network</h2>
     <div class="row">
-      <button id="btnKeypad">Vault Server</button>
       <button id="btnDisconnect">Disconnect</button>
+      <button id="btnBackup">Back up notes</button>
+      <button id="btnRestore">Restore</button>
+      <input id="restoreFile" type="file" accept="application/json" style="display:none">
+      <span id="backupMsg" class="hint"></span>
     </div>
     <div class="row mono">program: <span id="progId"></span> · pool vault (PDA): <span id="poolPda"></span></div>
     <div class="row mono">relayer: <span id="relayerPk"></span> · relayer bal: <span id="relayerBal"></span></div>
@@ -481,6 +484,9 @@ document.addEventListener('click',function(){set(false)});document.addEventListe
 </script>
 <script src="/vendor/buffer.min.js"></script>
 <script src="/vendor/solana-web3.js"></script>
+<script src="/vendor/client/wasm_exec.js"></script>
+<script src="/vendor/client/spcclient.js"></script>
+<script src="/vendor/spc-ui.js"></script>
 <script src="app.js"></script>
 <script>
 (function(){var g=document.getElementById('girl'),b=document.getElementById('bubble'),pl=document.getElementById('pL'),pr=document.getElementById('pR');if(!g)return;
