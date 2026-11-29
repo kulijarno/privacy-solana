@@ -52,6 +52,8 @@ function spc(args) {
 }
 function SPC_PATH() { return path.join(ROOT, "client/target/release/spc"); }
 
+const _memoA = new Map();
+async function memoAsync(key, ttlMs, fn) { const h = _memoA.get(key); if (h && Date.now() - h.t < ttlMs) return h.v; const v = await fn(); _memoA.set(key, { t: Date.now(), v }); return v; }
 const _memo = new Map();
 function memo(key, ttlMs, fn) { const h = _memo.get(key); if (h && Date.now() - h.t < ttlMs) return h.v; const v = fn(); _memo.set(key, { t: Date.now(), v }); return v; }
 function sol(args) {
@@ -182,11 +184,19 @@ try {
 let _qLast = "";
 setInterval(() => { try { const t = JSON.stringify({ seq: WQ_SEQ, jobs: [...WQ.values()] }); if (t !== _qLast) { fs.writeFileSync(QFILE, t, { mode: 0o600 }); _qLast = t; } } catch {} }, 2000).unref();
 let K_CACHE = { k: null, at: 0 };
+const RPC_LIST = (process.env.RPC_URLS || RPC + ",https://devnet.rpcpool.com").split(",").map((x) => x.trim()).filter(Boolean);
 async function rpcPost(method, params) {
-  const r = await fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
-  const d = await r.json();
-  if (d.error) throw new Error(d.error.message || "rpc error");
-  return d.result;
+  let last;
+  for (let i = 0; i < 6; i++) {
+    try {
+      const r = await fetch(RPC_LIST[i % RPC_LIST.length], { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(15000) });
+      if (r.status === 429 || r.status >= 500) { last = "http " + r.status; await new Promise((x) => setTimeout(x, 500 * (i + 1))); continue; }
+      const d = await r.json();
+      if (d.error) throw new Error(d.error.message || "rpc error");
+      return d.result;
+    } catch (e) { last = e; if (/rpc error|Invalid|invalid/.test(String(e.message))) throw e; await new Promise((x) => setTimeout(x, 400 * (i + 1))); }
+  }
+  throw new Error("rpc gagal setelah retry: " + (last && last.message || last));
 }
 // Cache state pool (append-only → aman di-cache 20 dtk): K = next_index − nullifier PDA.
 async function fetchK() {
@@ -207,12 +217,19 @@ function spcAsync(args) {
     let out = "";
     p.stdout.on("data", (d) => (out += d));
     p.stderr.on("data", (d) => (out += d));
-    p.on("close", (code) => resolve({ status: code, out }));
+    const killer = setTimeout(() => { out += "\nTIMEOUT: prover/withdraw melebihi 240 detik, dihentikan"; try { p.kill("SIGKILL"); } catch {} }, 240000);
+    p.on("close", (code) => { clearTimeout(killer); resolve({ status: code, out }); });
   });
 }
 async function runWithdrawJob(j) {
   j.status = "running"; j.startedAt = Date.now();
-  const rpath = RELAYER_PATHS[Math.floor(Math.random() * RELAYER_PATHS.length)];
+  let rpath = RELAYER_PATHS[Math.floor(Math.random() * RELAYER_PATHS.length)];
+  // pilih relayer yang masih punya gas (acak di antara yang cukup)
+  try {
+    const ok = [];
+    for (const rp of RELAYER_PATHS) { const pub = readKeypairPub(rp); const bal = await memoAsync("rbal:" + pub, 15000, async () => (await rpcPost("getBalance", [pub])).value); if (bal >= MIN_RELAYER) ok.push(rp); }
+    if (ok.length) rpath = ok[Math.floor(Math.random() * ok.length)];
+  } catch {}
   try { j.relayer = readKeypairPub(rpath); } catch {}
   if (DEMO_CODE && !process.env.REAL_WITHDRAW) {
     // DEMO PUBLIK: SIMULASI yang JELAS — tidak pernah withdraw sungguhan di sini.
@@ -234,7 +251,13 @@ async function runWithdrawJob(j) {
     j.sig = (out.match(/✓ withdraw: (\S+)/) || [])[1] || null;
     const nn = notes(); if (nn[j.noteIndex]) { nn[j.noteIndex].recipient = j.recipient; saveNotes(nn); }
   } else {
-    j.status = "error"; j.errorCode = (out.match(/Error Code: (\w+)/) || [])[1] || null; j.error = out.slice(-400);
+    const transient = /ROOT MISMATCH|missing leaf|429|rate|rpc failed|fetch failed|timeout|TIMEOUT|ECONN|ETIMEDOUT|blockhash|missing leaf|socket|network|Unable to confirm|was not confirmed/i.test(out) && !/Error Code: \w+/.test(out);
+    j.attempts = (j.attempts || 0) + 1;
+    if (transient && j.attempts < 5) {
+      j.status = "scheduled"; j.createdAt = Date.now(); j.etaSec = 8 * j.attempts + Math.floor(Math.random() * 10); j.lastError = out.slice(-160);
+    } else {
+      j.status = "error"; j.errorCode = (out.match(/Error Code: (\w+)/) || [])[1] || null; j.error = out.slice(-400);
+    }
   }
 }
 // Pompa antrean: syarat eksekusi = delay privasi SUDAH lewat DAN K >= K_MIN.
@@ -312,7 +335,10 @@ const server = http.createServer(async (req, res) => {
 
     // ---- API ----
     if (url.pathname === "/api/status") {
-      const alive = memo("alive", 30000, () => spawnSync(path.join(SOLBIN, "solana"), ["--url", RPC, "cluster-version"], { encoding: "utf8" }).status === 0);
+      // non-blocking: balas dari cache, segarkan di latar belakang (spawnSync memblokir event loop)
+      if (global.__alive === undefined) global.__alive = true;
+      if (!global.__aliveT || Date.now() - global.__aliveT > 30000) { global.__aliveT = Date.now(); rpcPost("getHealth", []).then(() => (global.__alive = true), () => (global.__alive = false)); }
+      const alive = global.__alive;
       const { pda } = poolPda();
       return json(res, 200, {
         validator: alive,
@@ -351,9 +377,14 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === "/api/note/newbatch" && req.method === "POST") {
       const b = await body(req); const cnt = Math.max(1, Math.min(20, parseInt(b.count || "1", 10)));
-      const before = notes().length;
-      const r = await spcAsync(["--wallet", PAYER, "--keystore", NOTES, "--rpc", RPC, "new-note", "--count", String(cnt)]);
-      const n = notes();
+      // mutex: indeks + tulis keystore tidak boleh berebut antar-request
+      const prevLock = global.__NB_LOCK || Promise.resolve(); let unlock; global.__NB_LOCK = new Promise((rs) => (unlock = rs)); await prevLock;
+      let r, n, before;
+      try {
+        before = notes().length;
+        r = await spcAsync(["--wallet", PAYER, "--keystore", NOTES, "--rpc", RPC, "new-note", "--count", String(cnt)]);
+        n = notes();
+      } finally { unlock(); }
       const made = n.slice(before).map((x, i) => ({ index: before + i, commitment_hex: x.commitment_hex }));
       return json(res, 200, { ok: r.status === 0 && made.length === cnt, notes: made, programId: PROGRAM_ID, poolPda: poolPda().pda, error: r.status === 0 ? undefined : r.out.slice(-200) });
     }
@@ -415,6 +446,8 @@ const server = http.createServer(async (req, res) => {
       // (attack lab) tetap dieksekusi langsung seperti semula.
       if (!b.attack) {
         const eta = Math.max(0, Math.min(86400, parseInt(b.delaySec ?? (WD_MIN + Math.floor(Math.random() * (WD_MAX - WD_MIN + 1))), 10)));
+        const dup = [...WQ.values()].find((o) => o.noteIndex === +b.noteIndex && o.status !== "error");
+        if (dup) return json(res, 200, { ok: true, queued: true, duplicate: true, jobId: dup.id, etaSec: dup.etaSec, feeLamports: dup.fee, simulated: !!(DEMO_CODE && !process.env.REAL_WITHDRAW), queue: queueInfo(dup) });
         const j = { id: WQ_SEQ++, noteIndex: +b.noteIndex, recipient: b.recipient, fee: FEE_LAMPORTS, etaSec: eta, status: "scheduled", createdAt: Date.now(), demo: !!DEMO_CODE };
         WQ.set(j.id, j);
         setTimeout(pumpQueue, Math.min(eta * 1000, 5000));
