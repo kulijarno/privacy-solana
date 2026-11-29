@@ -292,6 +292,13 @@ function queueInfo(j) {
 }
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
+  // normalize-path: lowercase, collapse slashes, strip trailing slash BEFORE any block check,
+  // so case/slash variants cannot reach a handler the block list names.
+  try {
+    let np = decodeURIComponent(url.pathname).toLowerCase().replace(/\/{2,}/g, "/");
+    if (np.length > 1) np = np.replace(/\/+$/, "");
+    url.pathname = np;
+  } catch (e) { res.writeHead(400); return res.end("bad path"); }
   if (DEMO_CODE) {
     const cookie = req.headers.cookie || "";
     if (url.searchParams.get("code") === DEMO_CODE) {
