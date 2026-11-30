@@ -2,7 +2,7 @@ import {Connection,Keypair,PublicKey,Transaction,TransactionInstruction,SystemPr
 import {buildPoseidon} from 'circomlibjs';
 import {createHash} from 'crypto';import {keccak_256} from '@noble/hashes/sha3';
 import fs from 'fs';import {execFileSync} from 'child_process';
-export const PID=new PublicKey('hsTaDCp9Ppy63AdMWPuvcscSZAK4LiY5gV7CYymEHna');
+export const PID=new PublicKey('6dkhSc98ubQ3L4qeFsbY3jYrxZk82ZBsYHj4ZRezQi17');
 export const FEE=3000000n, DEPTH=16, MEMO_LEN=160;
 const P=await buildPoseidon();const F=P.F;
 export const H=(...a)=>BigInt(F.toString(P(a.map(x=>BigInt(x)))));

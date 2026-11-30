@@ -1021,6 +1021,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "giling-pool2"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "ark-bn254 0.5.0",
+ "ark-ff 0.5.0",
+ "gnark-verifier-solana",
+ "solana-poseidon",
+ "solana-program",
+]
+
+[[package]]
 name = "gnark-verifier-solana"
 version = "2.0.0"
 dependencies = [

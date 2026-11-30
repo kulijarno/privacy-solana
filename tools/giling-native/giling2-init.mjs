@@ -1,0 +1,11 @@
+import {Connection,Keypair,PublicKey,Transaction,TransactionInstruction,SystemProgram,sendAndConfirmTransaction} from '@solana/web3.js';
+import {createHash} from 'crypto';import fs from 'fs';
+const conn=new Connection('https://api.devnet.solana.com','confirmed');
+const kp=Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync('devnet-wallet.json'))));
+const pid=new PublicKey('6dkhSc98ubQ3L4qeFsbY3jYrxZk82ZBsYHj4ZRezQi17');
+const [pool]=PublicKey.findProgramAddressSync([Buffer.from('pool')],pid);
+const disc=createHash('sha256').update('global:initialize').digest().subarray(0,8);
+const ix=new TransactionInstruction({programId:pid,data:disc,keys:[{pubkey:pool,isSigner:false,isWritable:true},{pubkey:kp.publicKey,isSigner:true,isWritable:true},{pubkey:SystemProgram.programId,isSigner:false,isWritable:false}]});
+const sig=await sendAndConfirmTransaction(conn,new Transaction().add(ix),[kp]);
+console.log('pool',pool.toBase58(),'sig',sig);
+const t=await conn.getTransaction(sig,{maxSupportedTransactionVersion:0});console.log('CU',t.meta.computeUnitsConsumed);

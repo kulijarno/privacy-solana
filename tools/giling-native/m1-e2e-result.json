@@ -1,0 +1,16 @@
+{
+ "deposit": {
+  "sig": "4Vr6sZeV9oocRW62LGV9ms8zyaHZQFNUcnVKQwzdVah6qzeBsUeqGSzBDaDRxaotKmRoDm2q24NE9H3nHvevTb7k",
+  "cu": 265368
+ },
+ "transfer_A_to_B": {
+  "sig": "2j9qLuHxJRQ1gzSx52hXPm9CvskdCSfUx6itw8ueez6zdpwfL7hxA8MixRZJwfkZXGSUgz9tDeEmLSJ4h7mnwiTb",
+  "cu": 266612
+ },
+ "withdraw_B": {
+  "sig": "4P9rKkZPw83gsqcs1912b44P5jN6WTWn8S8h5ygwienRffnGm4thzUiEMJPBzWcB6DoxjhU9o4Qg7S4gYZihFqBx",
+  "cu": 268181
+ },
+ "recipient": "CgSCMrfiVPbFVePz36dKfQEqqigpnv2KNexSLxKuS1Aj",
+ "balance": 17000000
+}
