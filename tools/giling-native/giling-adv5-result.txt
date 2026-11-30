@@ -1,0 +1,8 @@
+timing-blind                               mean P(true dep) 0.0145 | whale 0.0119 | top1 0.015 (whale 0.01) | eff candidates 81.1 | random 1/90=0.0111
+timing, true law (tolerant 1e-3)           mean P(true dep) 0.0126 | whale 0.0029 | top1 0.012 (whale 0.00) | eff candidates 13.2 | random 1/90=0.0111
+timing, true law (strict)                  mean P(true dep) 0.0125 | whale 0.0027 | top1 0.012 (whale 0.00) | eff candidates 12.6 | random 1/90=0.0111
+exits with delay inside 300..1800 s: 14 of 90
+deposit direct funders distinct: 90 of 90 ; exit relayers distinct: 6 ; relayer funders distinct: 6
+relayer funder == any deposit funder/signer: 0
+deposits per funding root: {0: 30, 2: 30, 1: 30} ; whale deposits per root: {0: 2, 1: 2, 2: 1}
+all deposit amounts equal: True ; all exit amounts equal: True ; relayer exit counts: [10, 11, 12, 16, 20, 21]
