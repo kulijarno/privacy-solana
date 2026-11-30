@@ -1,0 +1,38 @@
+import puppeteer from 'puppeteer-core';import {Keypair,Connection,PublicKey,Transaction} from '@solana/web3.js';import fs from 'fs';
+const B='http://127.0.0.1:3778',sl=ms=>new Promise(r=>setTimeout(r,ms));const conn=new Connection('https://api.devnet.solana.com','confirmed');
+const kp=Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync('devnet-wallet.json'))));const out={};
+const br=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',args:["--no-sandbox","--disable-gpu"],protocolTimeout:600000});
+const pg=await br.newPage();const errs=[];pg.on('pageerror',e=>errs.push(String(e).slice(0,200)));pg.on('console',m=>{console.log('C:',m.type(),m.text().slice(0,200));if(m.type()==='error')errs.push(m.text().slice(0,200))});
+await pg.setCookie({name:'demo',value:'REDACTED-DEMO-CODE',url:B});
+await pg.goto(B+'/zk/test.html',{waitUntil:'load'});
+await pg.exposeFunction('__sign',b=>{const t=Transaction.from(Buffer.from(b,'base64'));t.partialSign(kp);return t.serialize().toString('base64')});
+const lv=async()=>pg.evaluate(async()=>(await (await fetch('/api/leaves')).json()).leaves.map(BigInt));
+const r=await pg.evaluate(async(payer)=>{const G=GP2,w3=solanaWeb3,log={};const base='/zk/';const PID=new w3.PublicKey((await (await fetch('/api/leaves')).json()).program);
+ const A=await G.newWallet(),Bw=await G.newWallet();log.codeB=Bw.code;
+ const D=50000000n;let leaves=(await (await fetch('/api/leaves')).json()).leaves.map(BigInt);
+ const nA=G.note(D-G.FEE,BigInt(A.pk)),z=G.note(0,BigInt(A.pk));const payerPk=new w3.PublicKey(payer);
+ const t=await G.transact(base,{leaves,ins:[],outs:[nA,z],pubIn:D,rhBytes:payerPk.toBytes()});log.dep_prove_ms=t.prove_ms;
+ t.memo='';t.recipient=payerPk;t.relayer=payerPk;const ix=await G.transactIx(w3,PID,{...t,memo:'00'.repeat(160)});
+ const tx=new w3.Transaction().add(w3.ComputeBudgetProgram.setComputeUnitLimit({units:600000}),ix);tx.feePayer=payerPk;tx.recentBlockhash=(await (await fetch('https://api.devnet.solana.com',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getLatestBlockhash'})})).json()).result.value.blockhash;
+ const sb64=await window.__sign(btoa(String.fromCharCode(...tx.serialize({requireAllSignatures:false}))));
+ window.__A=A;window.__B=Bw;window.__nA=nA;return {log,sb64,commitA:String(G.commit(nA))}},kp.publicKey.toBase58());
+console.log('deposit proved in browser',JSON.stringify(r.log));out.dep=r.log;
+const sig=await conn.sendRawTransaction(Buffer.from(r.sb64,'base64'));await conn.confirmTransaction(sig,'confirmed');console.log('deposit tx',sig.slice(0,12));out.dep_sig=sig;
+await sl(3000);
+// in-pool pay A -> B (browser proves, server relays)
+const r2=await pg.evaluate(async(commitA)=>{const G=GP2,A=window.__A,Bw=window.__B,nA=window.__nA,log={};let leaves=(await (await fetch('/api/leaves')).json()).leaves.map(BigInt);
+ const dumPk=solanaWeb3.Keypair.generate().publicKey;const idx=leaves.findIndex(x=>x===BigInt(commitA));log.idx=idx;const pay=20000000n;const toB=G.note(pay,BigInt(Bw.pk)),chg=G.note(nA.amt-pay-G.FEE,BigInt(A.pk));
+ const t=await G.transact('/zk/',{leaves,ins:[{note:nA,sk:BigInt(A.sk),idx}],outs:[toB,chg],rhBytes:dumPk.toBytes()});log.pay_prove_ms=t.prove_ms;
+ const memo=await G.sealMemo(Bw.xpub,pay,toB.blind,0);const rr=await (await fetch('/api/relay',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...t,memo,recipient:dumPk.toBase58(),sid:'zktest0001'})})).json();log.relay=rr;return log},r.commitA);
+console.log('pay',JSON.stringify(r2));out.pay=r2;
+await sl(4000);
+// B scans, withdraws
+const dest=Keypair.generate().publicKey;
+const r3=await pg.evaluate(async(destB58)=>{const G=GP2,Bw=window.__B,w3=solanaWeb3,log={};const m=(await (await fetch('/api/memos')).json()).items;let got=null;
+ for(const it of m){const o=await G.openMemo(Bw.xpriv,it.memo);if(o){got={amt:BigInt(o.amt),blind:BigInt(o.blind),idx:it.idx+o.slot}}}log.found=got&&String(got.amt);
+ let leaves=(await (await fetch('/api/leaves')).json()).leaves.map(BigInt);const note={amt:got.amt,blind:got.blind};
+ const dst=new w3.PublicKey(destB58);const W=got.amt-G.FEE;const z=()=>G.note(0,BigInt(Bw.pk));
+ const t=await G.transact('/zk/',{leaves,ins:[{note,sk:BigInt(Bw.sk),idx:got.idx}],outs:[z(),z()],pubOut:W,rhBytes:dst.toBytes()});log.wd_prove_ms=t.prove_ms;
+ const rr=await (await fetch('/api/relay',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...t,memo:'',recipient:destB58,sid:'zktest0001'})})).json();log.relay=rr;return log},dest.toBase58());
+console.log('withdraw',JSON.stringify(r3));out.wd=r3;await sl(4000);out.dest_balance=await conn.getBalance(dest);console.log('dest',out.dest_balance,'expected 17000000');out.errs=errs;
+fs.writeFileSync('/downloads/giling/zk-test-result.json',JSON.stringify(out,null,1));await br.close();
