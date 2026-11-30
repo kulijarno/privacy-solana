@@ -12,7 +12,8 @@ const unspent=()=>W.notes.filter(n=>!n.spent&&!n.lock);
 const total=()=>W.notes.filter(n=>!n.spent).reduce((a,n)=>a+BigInt(n.amt),0n);
 function ui(){if(!W)return;$('rxCode').value=W.code;const b=sol(total());if($('gpBal'))$('gpBal').textContent='Pool balance: '+b+' SOL (held in this browser)';$('rxBal').textContent=b+' SOL in pool wallet'}
 async function ensure(){if(!W){W=await G.newWallet();W.notes=[];W.job=null;save()}if(!W.notes)W.notes=[];ui()}
-async function syncNotes(){await ensure();const m=(await (await fetch('/api/memos')).json()).items||[];let added=0;
+let syncP=null;function syncNotes(){if(!syncP)syncP=syncNotes0().finally(()=>{syncP=null});return syncP}
+async function syncNotes0(){await ensure();const m=(await (await fetch('/api/memos')).json()).items||[];let added=0;
  for(const it of m){const o=await G.openMemo(W.xpriv,it.memo);if(!o)continue;const idx=it.idx+o.slot;if(W.notes.some(n=>n.idx===idx&&n.blind===o.blind))continue;
   const c=G.commit({amt:BigInt(o.amt),pk:BigInt(W.pk),blind:BigInt(o.blind)});const lv=await leaves();if(lv[idx]!==c)continue;W.notes.push({amt:o.amt,blind:o.blind,idx});added++}
  const live=W.notes.filter(n=>!n.spent);if(live.length){const nfs=live.map(n=>String(G.H(BigInt(W.sk),BigInt(n.blind),n.idx)));const sp=(await post('/api/nfspent',{nfs})).spent||{};live.forEach((n,i)=>{if(sp[nfs[i]])n.spent=true})}
