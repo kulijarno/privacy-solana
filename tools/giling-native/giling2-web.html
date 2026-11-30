@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Private Send — Solana</title>
+<style>
+:root {
+  --bg: #0b0f14;
+  --panel: #111823;
+  --panel2: #16202e;
+  --accent: #4fd1c5;
+  --accent2: #63b3ed;
+  --ok: #48bb78;
+  --warn: #f6ad55;
+  --bad: #fc8181;
+  --text: #e2e8f0;
+  --muted: #7b8ba3;
+  --border: #233043;
+  --radius: 10px;
+  --font: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--text); font-family: var(--font); margin: 0; padding: 24px; max-width: 760px; margin-inline: auto; }
+h1 { font-size: 20px; margin: 0 0 4px; }
+h2 { font-size: 13px; color: var(--accent); text-transform: uppercase; letter-spacing: 2px; margin: 0 0 10px; }
+.sub { color: var(--muted); font-size: 12px; margin-bottom: 18px; }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin-bottom: 16px; }
+button { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 9px 14px; font-family: var(--font); font-size: 13px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: #04201d; border-color: var(--accent); font-weight: bold; font-size: 15px; padding: 13px; width: 100%; }
+button.danger { background: transparent; color: var(--bad); border-color: var(--bad); }
+button:disabled { opacity: .4; cursor: not-allowed; }
+input, select { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: var(--font); font-size: 14px; width: 100%; }
+.row { display: flex; gap: 8px; margin: 8px 0; align-items: center; }
+.mono { word-break: break-all; font-size: 11px; color: var(--muted); }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+.pill { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; border: 1px solid var(--border); }
+.pill.ok { border-color: var(--ok); color: var(--ok); }
+.pill.bad { border-color: var(--bad); color: var(--bad); }
+.banner { background: #1a2430; border: 1px solid var(--accent2); color: var(--accent2); padding: 10px; border-radius: 8px; font-size: 12px; margin: 8px 0; }
+.hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
+label { font-size: 12px; color: var(--muted); display: block; margin: 12px 0 4px; }
+pre { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 11px; overflow: auto; max-height: 260px; white-space: pre-wrap; }
+table { width: 100%; font-size: 12px; border-collapse: collapse; }
+td, th { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+details { margin-top: 14px; }
+summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+.big { font-size: 26px; font-weight: bold; }
+/* ===== ANONYMOUS WHITE-HAT: black & white only ===== */
+:root{--bg:#000;--panel:#070707;--panel2:#121212;--accent:#fff;--accent2:#d8d8d8;--ok:#fff;--warn:#bdbdbd;--bad:#fff;--text:#f2f2f2;--muted:#8a8a8a;--border:#3a3a3a;--radius:2px;--font:ui-monospace,"Cascadia Code",Consolas,monospace}
+html{background:#000}
+body{position:relative;background:transparent;max-width:760px;padding:20px 16px 80px}
+body::before{content:"";position:fixed;inset:0;z-index:-2;background:#000;background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);background-size:34px 34px}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px);animation:scan 9s linear infinite}
+@keyframes scan{to{background-position:0 60px}}
+h1{font-size:24px;letter-spacing:3px;text-transform:uppercase;position:relative;display:inline-block;animation:glitch 6s infinite steps(1)}
+@keyframes glitch{0%,93%,100%{text-shadow:none;transform:none}94%{text-shadow:3px 0 #fff,-3px 0 #777;transform:translateX(2px)}96%{text-shadow:-3px 0 #fff,3px 0 #777;transform:translateX(-2px)}98%{text-shadow:none}}
+.tag{font-size:11px;letter-spacing:5px;color:#000;background:#fff;display:inline-block;padding:3px 10px;margin:4px 0 12px;font-weight:bold}
+h2{color:#fff;border-left:4px solid #fff;padding-left:8px;letter-spacing:3px}
+.panel{background:rgba(7,7,7,.92);border:1px solid #555;box-shadow:6px 6px 0 #1b1b1b,inset 0 0 0 1px #000;position:relative}
+.panel::before{content:"";position:absolute;left:-1px;top:-1px;width:14px;height:14px;border-top:3px solid #fff;border-left:3px solid #fff}
+.panel::after{content:"";position:absolute;right:-1px;bottom:-1px;width:14px;height:14px;border-bottom:3px solid #fff;border-right:3px solid #fff}
+button{background:#000;color:#fff;border:1px solid #777;transition:.12s}
+button:hover:not(:disabled){background:#fff;color:#000;border-color:#fff;transform:translate(-1px,-1px);box-shadow:3px 3px 0 #666}
+button.primary{background:#fff;color:#000;border-color:#fff;letter-spacing:2px;text-transform:uppercase}
+button.primary:hover:not(:disabled){background:#000;color:#fff;box-shadow:3px 3px 0 #fff}
+button.danger{color:#fff;border:1px dashed #fff}
+input,select{background:#000;color:#fff;border:1px solid #666}
+input:focus,select:focus{outline:2px solid #fff;outline-offset:1px}
+.ok,.warn,.bad{color:#fff}.bad{text-decoration:underline wavy #fff}.warn{font-style:italic;color:#c8c8c8}
+.pill,.pill.ok,.pill.bad{border-color:#fff;color:#fff;border-radius:0}
+.banner{background:#fff;color:#000;border:0;border-radius:0}
+pre{background:#000;border:1px solid #444;border-radius:0;color:#e8e8e8}
+td,th{border-bottom:1px solid #333}
+.hint{color:#9a9a9a}
+::selection{background:#fff;color:#000}
+/* character */
+.girl{position:fixed;right:10px;bottom:0;width:min(25vw,310px);z-index:5;user-select:none;-webkit-user-select:none;cursor:pointer;filter:drop-shadow(0 0 18px rgba(255,255,255,.18))}
+.girl svg{width:100%;height:auto;display:block;overflow:visible}
+.bubble{position:absolute;right:20%;bottom:101%;background:#fff;color:#000;font:bold 12px/1.35 var(--font);padding:8px 10px;border:2px solid #000;box-shadow:4px 4px 0 #555;max-width:210px;min-width:90px;opacity:0;transform:translateY(8px) scale(.9);transition:.2s;pointer-events:none}
+.bubble::after{content:"";position:absolute;right:30px;bottom:-9px;border:6px solid transparent;border-top:9px solid #000}
+.bubble.on{opacity:1;transform:none}
+.girl .halo{transform-origin:150px 250px;animation:halo 28s linear infinite}
+@keyframes halo{to{transform:rotate(360deg)}}
+.girl .breathe{transform-box:fill-box;transform-origin:50% 100%;animation:breathe 3.6s ease-in-out infinite}
+@keyframes breathe{0%,100%{transform:scale(1,1) translateY(0)}50%{transform:scale(1.008,1.012) translateY(-2px)}}
+.girl .head{transform-box:fill-box;transform-origin:50% 90%;animation:headbob 5.2s ease-in-out infinite}
+@keyframes headbob{0%,100%{transform:rotate(0)}30%{transform:rotate(1.4deg)}70%{transform:rotate(-1.2deg)}}
+.girl .hairsway{transform-box:fill-box;transform-origin:50% 0%;animation:sway 4.4s ease-in-out infinite}
+.girl .hairsway.b{animation-delay:-1.3s;animation-duration:5.1s}
+@keyframes sway{0%,100%{transform:rotate(-1.8deg) skewX(-1deg)}50%{transform:rotate(2.2deg) skewX(1.5deg)}}
+.girl .eyes{transform-box:fill-box;transform-origin:50% 50%;animation:blink 5s infinite}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}}
+.girl .cloth{transform-box:fill-box;transform-origin:50% 0;animation:cloth 4s ease-in-out infinite}
+@keyframes cloth{0%,100%{transform:skewX(0)}50%{transform:skewX(-2.2deg)}}
+.girl .tail{transform-box:fill-box;transform-origin:50% 0;animation:sway 3.3s ease-in-out infinite}
+.girl .arm-r{transform-box:fill-box;transform-origin:20% 8%;transition:transform .25s}
+.girl.wave .arm-r{animation:wave .5s ease-in-out 3}
+@keyframes wave{0%,100%{transform:rotate(-125deg)}50%{transform:rotate(-90deg)}}
+.girl.wave .arm-r{transform:rotate(-110deg)}
+.girl .mouth-o{opacity:0}.girl.talk .mouth-o{opacity:1}.girl.talk .mouth-s{opacity:0}
+.girl.hover .blush{opacity:1}.girl .blush{opacity:.55;transition:.3s}
+.girl .float{animation:fl 6s ease-in-out infinite}
+@keyframes fl{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.glyphs text{font:bold 12px monospace;fill:#fff;stroke:#000;stroke-width:3px;paint-order:stroke;opacity:.0;animation:gl 5s infinite}
+.glyphs text:nth-child(2){animation-delay:-1.2s}.glyphs text:nth-child(3){animation-delay:-2.4s}.glyphs text:nth-child(4){animation-delay:-3.6s}
+@keyframes gl{0%{opacity:0;transform:translateY(10px)}30%{opacity:.8}100%{opacity:0;transform:translateY(-40px)}}
+@media (max-width:1180px){.girl{position:relative;right:auto;bottom:auto;width:200px;margin:0 auto 4px}.bubble{right:auto;left:50%;transform:translateX(-50%);bottom:6px;top:auto;width:230px;max-width:90vw;z-index:9}.bubble::after{display:none}.bubble.on{transform:translateX(-50%)}}
+@media (max-width:520px){body{padding:12px 10px 40px}h1{font-size:19px}.row{flex-wrap:wrap}.girl{width:170px}}
+
+
+
+/* cute idle loop (always on) */
+.girl svg{animation:cute 3.2s ease-in-out infinite!important}
+@keyframes cute{0%,100%{transform:rotate(-2.5deg) translateY(0)}25%{transform:rotate(0) translateY(-7px)}50%{transform:rotate(2.5deg) translateY(0)}75%{transform:rotate(0) translateY(-7px)}}
+.girl .head{animation:tilt 4s ease-in-out infinite!important}
+@keyframes tilt{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+.girl:not(.wave) .arm-r{animation:armr 3.2s ease-in-out infinite!important}
+.girl .arm-l{animation:arml 3.2s ease-in-out infinite!important}
+.girl .hairsway{animation-duration:3.2s!important}.girl .cloth{animation-duration:3.2s!important}.girl .tail{animation-duration:2.6s!important}
+.girl .hearts text{font:bold 16px monospace;fill:#fff;opacity:0;animation:heart 4.5s ease-in infinite}
+.girl .hearts text:nth-child(2){animation-delay:-1.5s}.girl .hearts text:nth-child(3){animation-delay:-3s}
+@keyframes heart{0%{opacity:0;transform:translateY(0) scale(.6)}25%{opacity:.95}100%{opacity:0;transform:translateY(-60px) scale(1.15)}}
+
+/* segmented toggle + panel polish */
+#modeWrap{display:flex;justify-content:center;margin:8px 0 18px}
+.seg{position:relative;display:grid;grid-template-columns:1fr 1fr;width:min(280px,90vw);border:1px solid #777;background:#000;padding:3px}
+.seg-pill{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);background:#fff;transition:transform .25s cubic-bezier(.4,0,.2,1)}
+.seg-btn{position:relative;z-index:1;min-height:44px;background:transparent!important;border:0!important;color:#fff;font-size:14px;letter-spacing:.18em;text-transform:uppercase;transition:color .2s;box-shadow:none!important;transform:none!important}
+.seg-btn.on{color:#000}
+.seg-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.enter{animation:enter .25s ease-out}
+@keyframes enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.step{display:flex;align-items:center;gap:8px;margin:16px 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#cfcfcf}
+.step:first-of-type{margin-top:4px}
+.step b{display:inline-flex;width:20px;height:20px;align-items:center;justify-content:center;background:#fff;color:#000;font-size:11px}
+#sendPanel input,#sendPanel button{min-height:46px}
+#psPreview{margin:12px 0 4px;padding:10px 12px;border:1px solid #444;background:#0a0a0a;font-size:13px;line-height:1.55}
+#btnPrivateSend{min-height:52px;margin-top:6px}
+#btnPrivateSend:disabled{opacity:.35}
+.bgrow{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin:12px 0}
+.bgbox{border:1px dashed #666;padding:12px;text-align:center;font-size:13px;opacity:.8}
+.bgbox small{display:block;font-size:10px;letter-spacing:.14em;color:#9a9a9a;margin-bottom:4px}
+.bgarrow{font-size:18px}
+.bgsteps{margin:10px 0 14px;padding-left:20px;font-size:13px;color:#cfcfcf;line-height:1.7}
+.bgbadge{display:inline-block;background:#fff;color:#000;font-size:11px;letter-spacing:.14em;padding:3px 8px;font-weight:bold}
+#bridgePanel button{width:100%;min-height:52px}
+@media (max-width:520px){.bgrow{grid-template-columns:1fr}.bgarrow{transform:rotate(90deg);text-align:center}}
+
+/* smooth stage: stacked panels, transform/opacity only */
+#stage{display:grid}
+#stage>.panel{grid-area:1/1;align-self:start;will-change:transform,opacity;backface-visibility:hidden;transform:translate3d(0,0,0);opacity:1;visibility:visible;transition:opacity .38s ease,transform .45s cubic-bezier(.22,1,.36,1),visibility 0s}
+#stage>.panel.off-l,#stage>.panel.off-r{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .3s ease,transform .45s cubic-bezier(.22,1,.36,1),visibility 0s linear .45s}
+#stage>.panel.off-l{transform:translate3d(-28px,0,0)}
+#stage>.panel.off-r{transform:translate3d(28px,0,0)}
+.seg-pill{transition:transform .42s cubic-bezier(.22,1,.36,1)!important;will-change:transform}
+.seg-btn{transition:color .25s ease!important}
+.enter{animation:none!important}
+
+/* network selector (devnet only) */
+#wbar{display:block}
+#wrow{display:flex;gap:8px;align-items:stretch;justify-content:flex-end}
+#netsel{position:relative}
+#netbtn{display:flex;align-items:center;gap:7px;min-height:40px;padding:9px 12px;font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+#netdot{width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+#netbtn .caret{font-size:10px;transition:transform .25s cubic-bezier(.22,1,.36,1)}
+#netsel.open .caret{transform:rotate(180deg)}
+#netmenu{position:absolute;right:0;top:calc(100% + 6px);min-width:240px;background:#000;border:1px solid #fff;opacity:0;visibility:hidden;transform:translate3d(0,-6px,0);transition:opacity .2s ease,transform .3s cubic-bezier(.22,1,.36,1),visibility 0s linear .3s}
+#netsel.open #netmenu{opacity:1;visibility:visible;transform:none;transition:opacity .2s ease,transform .3s cubic-bezier(.22,1,.36,1),visibility 0s}
+.nopt{padding:11px 12px;font-size:13px;letter-spacing:.08em;cursor:pointer;border-bottom:1px solid #222}
+.nopt small{display:block;font-size:10px;letter-spacing:.04em;color:#9a9a9a;margin-top:2px;text-transform:none}
+.nopt.on{background:#fff;color:#000}.nopt.on small{color:#444}
+.nopt.dis{opacity:.45;cursor:not-allowed}
+.nopt:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+#wmenu{position:absolute;right:0;top:calc(100% + 6px)}
+@media (max-width:520px){#netbtn{padding:8px 9px;font-size:11px}#netmenu{min-width:0;width:200px;right:auto;left:0}}
+html{overflow-x:hidden}
+.qbtn{width:22px;height:22px;padding:0;border-radius:50%;font-size:12px;line-height:1}
+.helptxt{display:none;font-size:12px;border:1px solid #444;padding:6px 10px;margin:6px 0;max-width:420px}.helptxt.on{display:block}
+.girl svg{transform-origin:50% 100%;animation:dance 1.6s ease-in-out infinite}
+@keyframes dance{0%,100%{transform:rotate(-3deg) translateX(-5px) translateY(0)}25%{transform:rotate(0) translateX(0) translateY(-9px)}50%{transform:rotate(3deg) translateX(5px) translateY(0)}75%{transform:rotate(0) translateX(0) translateY(-9px)}}
+.girl:not(.wave) .arm-r{animation:armr 1.6s ease-in-out infinite}
+@keyframes armr{0%,100%{transform:rotate(-18deg)}50%{transform:rotate(14deg)}}
+.girl .arm-l{transform-box:fill-box;transform-origin:80% 8%;animation:arml 1.6s ease-in-out infinite}
+@keyframes arml{0%,100%{transform:rotate(16deg)}50%{transform:rotate(-14deg)}}
+.girl .hairsway{animation-duration:1.6s!important}.girl .cloth{animation-duration:1.6s}.girl .tail{animation-duration:1.3s}
+#txpop{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:50}#txpop.on{display:flex}
+#txpop .box{background:#000;border:2px solid #fff;padding:18px;max-width:min(520px,92vw);max-height:80vh;overflow:auto}
+#txpop h3{margin:0 0 10px;font-size:16px}#txpop a{display:block;color:#fff;text-decoration:underline;word-break:break-all;font-family:monospace;font-size:12px;margin:4px 0 10px}
+#txpop .lbl{font-size:11px;letter-spacing:.1em;opacity:.7}
+
+#wbar{position:fixed;top:12px;right:12px;z-index:40;font-size:13px}
+#wbtn{display:flex;align-items:center;gap:8px;padding:9px 14px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;min-height:40px}
+#wdot{width:8px;height:8px;border-radius:50%;border:1.5px solid currentColor;display:inline-block}
+#wbar.on #wdot{background:currentColor;box-shadow:0 0 8px currentColor}
+#wmenu{display:none;margin-top:6px;background:#000;border:1px solid #fff;padding:10px;min-width:230px}#wmenu.open{display:block}
+#wmenu .wm-row{display:flex;justify-content:space-between;gap:10px;margin-bottom:8px}#wmenu .lbl{font-size:10px;letter-spacing:.1em;opacity:.7}
+#wmenu button{display:block;width:100%;margin-top:6px;font-size:12px}
+#wmodal{position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;align-items:center;justify-content:center;z-index:60}#wmodal.on{display:flex}
+#wmodal .box{background:#000;border:2px solid #fff;padding:18px;width:min(380px,92vw)}#wmodal h3{margin:0 0 8px}
+#wmsg{font-size:12px;opacity:.85;margin-bottom:12px}
+#wmodal .wopt{display:block;width:100%;box-sizing:border-box;text-align:center;margin:0 0 8px;padding:11px;border:1px solid #fff;color:#fff;text-decoration:none;font-size:13px;background:#000}
+#wmodal #wclose{width:100%;font-size:12px}
+.pill:empty,.sub #progId{display:none}
+@media (max-width:520px){#wbar{top:8px;right:8px}#wbtn{padding:8px 10px;font-size:11px}h1{padding-right:0}body{padding-top:56px!important}}
+
+/* ===== global motion + layout polish ===== */
+:root{--ease:cubic-bezier(.22,1,.36,1);--dur:.25s}
+button,input,.nopt,summary,a{transition:transform var(--dur) var(--ease),opacity var(--dur) var(--ease),background-color var(--dur) var(--ease),color var(--dur) var(--ease),border-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease)}
+button{min-height:44px;-webkit-tap-highlight-color:transparent}
+button:hover:not(:disabled){transform:translate3d(0,-1px,0)}
+button:active:not(:disabled){transform:scale(.97)!important;box-shadow:none!important}
+button.primary:hover:not(:disabled){box-shadow:0 0 0 1px #fff}
+input:focus{outline:none;border-color:#fff;box-shadow:0 0 0 1px #fff}
+.row{gap:10px}
+#psPreview{animation:fadein .3s var(--ease)}
+@keyframes fadein{from{opacity:0;transform:translate3d(0,6px,0)}to{opacity:1;transform:none}}
+#psResult:empty{display:none}
+#psResult{margin-top:12px;animation:fadein .3s var(--ease)}
+#psResult.pulse{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
+details.limits{margin-top:16px;border-top:1px solid #2a2a2a;padding-top:10px}
+details.limits summary{min-height:32px;display:flex;align-items:center;cursor:pointer;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#bdbdbd}
+details.limits p{margin:6px 0;font-size:12px;color:#9a9a9a;line-height:1.6;animation:fadein .3s var(--ease)}
+#txpop,#wmodal{display:flex!important;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s var(--ease),visibility 0s linear .25s}
+#txpop.on,#wmodal.on{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .25s var(--ease),visibility 0s}
+#txpop .box,#wmodal .box{transform:translate3d(0,14px,0) scale(.97);opacity:0;transition:transform .35s var(--ease),opacity .25s var(--ease)}
+#txpop.on .box,#wmodal.on .box{transform:none;opacity:1}
+#wmenu{display:block!important;position:absolute;right:0;top:calc(100% + 6px);opacity:0;visibility:hidden;transform:translate3d(0,-6px,0);transition:opacity .2s var(--ease),transform .3s var(--ease),visibility 0s linear .3s}
+#wmenu.open{opacity:1;visibility:visible;transform:none;transition:opacity .2s var(--ease),transform .3s var(--ease),visibility 0s}
+#wmodal .wopt,#txpop a{min-height:44px;display:flex;align-items:center;justify-content:center}
+#txpop a{justify-content:flex-start}
+.sub{min-height:0}.sub:empty,.sub:has(#progId:empty){display:none}
+h1{margin-bottom:10px}
+#modeWrap{margin:14px 0 18px}
+@media (min-width:1181px){body{margin-left:max(16px,calc((100vw - min(25vw,310px) - 760px)/2));margin-right:auto}}
+@media (max-width:520px){button{min-height:44px}.row{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<div class="girl" id="girl" aria-label="anime white-hat character (original illustration)" role="img">
+<div class="bubble" id="bubble"></div>
+<svg viewBox="0 0 300 500" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<radialGradient id="gSkin" cx="45%" cy="40%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#dcdcdc"/></radialGradient>
+<linearGradient id="gHair" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a2a2a"/><stop offset=".5" stop-color="#050505"/><stop offset="1" stop-color="#1c1c1c"/></linearGradient>
+<linearGradient id="gCloth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#202020"/><stop offset="1" stop-color="#050505"/></linearGradient>
+<radialGradient id="gIris" cx="50%" cy="35%" r="70%"><stop offset="0" stop-color="#555"/><stop offset=".6" stop-color="#111"/><stop offset="1" stop-color="#000"/></radialGradient>
+<linearGradient id="gHat" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e6e6e6"/><stop offset=".45" stop-color="#fff"/><stop offset="1" stop-color="#cfcfcf"/></linearGradient>
+<clipPath id="cL"><path d="M110 148Q126 126 144 142Q142 170 126 172Q110 168 110 148Z"/></clipPath><clipPath id="cR"><path d="M190 148Q174 126 156 142Q158 170 174 172Q190 168 190 148Z"/></clipPath></defs>
+<g class="halo">
+<circle cx="150" cy="250" r="146" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="3 9"/>
+<circle cx="150" cy="250" r="132" fill="none" stroke="#fff" stroke-width="1" stroke-dasharray="40 14 4 14" opacity=".6"/>
+</g>
+<circle cx="150" cy="260" r="122" fill="#ececec"/>
+<circle cx="150" cy="260" r="122" fill="none" stroke="#000" stroke-width="3"/>
+<g stroke="#000" stroke-width="1" opacity=".13"><path d="M60 200H240M52 240H248M52 280H248M60 320H240M72 360H228"/></g>
+<g class="hearts"><text x="206" y="96">♥</text><text x="86" y="110">✦</text><text x="224" y="130">♥</text></g>
+<g class="glyphs"><text x="28" y="300" style="animation-delay:-0.0s">SOL</text><text x="232" y="260" style="animation-delay:-0.6s">ETH</text><text x="20" y="200" style="animation-delay:-1.1s">BTC</text><text x="240" y="340" style="animation-delay:-1.7s">BNB</text><text x="44" y="380" style="animation-delay:-2.2s">ZEC</text><text x="224" y="200" style="animation-delay:-2.8s">HYPE</text><text x="36" y="250" style="animation-delay:-3.3s">MON</text><text x="236" y="300" style="animation-delay:-3.9s">XMR</text><text x="30" y="340" style="animation-delay:-4.4s">TON</text></g>
+<ellipse cx="150" cy="490" rx="84" ry="7" fill="#fff" opacity=".25"/>
+<g class="float"><g class="breathe">
+<!-- hair back -->
+<g class="hairsway"><path d="M92 118C80 170 84 222 100 246L150 236L200 246C216 222 220 170 208 118Z" fill="url(#gHair)" stroke="#000" stroke-width="2.5"/>
+<path d="M104 150C102 190 106 216 112 230M196 150C198 190 194 216 188 230M150 150V232" stroke="#fff" stroke-width="1.2" opacity=".18" fill="none"/></g>
+<!-- legs -->
+<g stroke="#000" stroke-width="2.2" stroke-linejoin="round">
+<path d="M126 372H147L145 462H129Z" fill="url(#gSkin)"/><path d="M153 372H174L172 462H156Z" fill="url(#gSkin)"/>
+<path d="M127.5 414H146L145 462H129Z" fill="#fff"/><path d="M154 414H172.5L171 462H155Z" fill="#fff"/>
+<path d="M127 414H146.3M154 414H172.8" stroke-width="5"/><path d="M127.6 424H146M154.2 424H172.4" stroke-width="2"/>
+<!-- sneakers -->
+<path d="M122 462H148L151 478Q152 486 143 487H113Q107 484 114 476Q119 472 122 462Z" fill="#fff"/><path d="M152 462H178L185 476Q191 484 185 487H157Q148 486 149 478Z" fill="#fff"/>
+<path d="M110 484H152V491H108Q106 487 110 484ZM148 484H190V491H146Q144 487 148 484Z" fill="#000"/>
+<path d="M124 468L136 471M123 473L136 476M175 468L163 471M176 473L163 476" stroke-width="1.6"/><path d="M114 480Q122 476 130 481M186 480Q178 476 170 481" stroke-width="1.4" fill="none"/>
+</g>
+<!-- skirt -->
+<g class="cloth"><path d="M98 328H202L220 388Q150 402 80 388Z" fill="url(#gCloth)" stroke="#000" stroke-width="2.5"/>
+<path d="M120 330L108 394M135 331L128 397M150 331V399M165 331L172 397M180 330L192 394" stroke="#555" stroke-width="1.6"/>
+<path d="M82 386Q150 400 218 386" stroke="#fff" stroke-width="3" fill="none"/><path d="M84 381Q150 395 216 381" stroke="#fff" stroke-width="1" fill="none" stroke-dasharray="4 4"/></g>
+<!-- left arm -->
+<g class="arm-l"><path d="M98 212Q80 232 78 290L76 326Q88 334 100 326L104 292Q106 252 114 228Z" fill="url(#gCloth)" stroke="#000" stroke-width="2.5"/>
+<path d="M76 318Q88 326 101 318" stroke="#fff" stroke-width="3" fill="none"/>
+<path d="M82 336Q76 346 84 350Q94 352 98 342Q100 332 92 330Z" fill="url(#gSkin)" stroke="#000" stroke-width="2"/></g>
+<!-- torso hoodie -->
+<g><path d="M104 204Q150 216 196 204L212 252L206 336H94L88 252Z" fill="url(#gCloth)" stroke="#000" stroke-width="2.5"/>
+<path d="M112 206Q150 232 188 206Q150 190 112 206Z" fill="#151515" stroke="#000" stroke-width="2"/>
+<path d="M139 218L135 256M161 218L165 256" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="135" cy="259" r="3" fill="#fff" stroke="#000"/><circle cx="165" cy="259" r="3" fill="#fff" stroke="#000"/>
+<path d="M104 300Q150 316 196 300L202 334H98Z" fill="none" stroke="#666" stroke-width="1.6"/>
+<path d="M94 330H206" stroke="#fff" stroke-width="3"/>
+<!-- anonymous mask emblem -->
+<g transform="translate(150 276)"><path d="M-14 -16Q0 -22 14 -16Q16 6 6 16Q0 20 -6 16Q-16 6 -14 -16Z" fill="#fff" stroke="#000" stroke-width="1.4"/>
+<path d="M-9 -7Q-5 -11 -2 -6M9 -7Q5 -11 2 -6" stroke="#000" stroke-width="1.6" fill="none"/><path d="M-7 4Q0 0 7 4Q0 8 -7 4Z" fill="#000"/><path d="M-2 11Q0 14 2 11" stroke="#000" fill="none" stroke-width="1.4"/><path d="M-10 -1Q-8 1 -10 3M10 -1Q8 1 10 3" stroke="#000" stroke-width="1" fill="none"/></g></g>
+<!-- right arm -->
+<g class="arm-r"><path d="M202 212Q220 232 222 290L224 326Q212 334 200 326L196 292Q194 252 186 228Z" fill="url(#gCloth)" stroke="#000" stroke-width="2.5"/>
+<path d="M224 318Q212 326 199 318" stroke="#fff" stroke-width="3" fill="none"/>
+<path d="M218 336Q224 346 216 350Q206 352 202 342Q200 332 208 330Z" fill="url(#gSkin)" stroke="#000" stroke-width="2"/>
+<path d="M205 346L206 340M210 349L211 343M214 349L214 343" stroke="#000" stroke-width="1"/></g>
+<!-- neck -->
+<path d="M141 184H159L160 210Q150 218 140 210Z" fill="#e2e2e2" stroke="#000" stroke-width="2"/>
+<path d="M139 204Q150 212 161 204" stroke="#000" stroke-width="4" fill="none"/><path d="M139 204Q150 212 161 204" stroke="#fff" stroke-width="1" fill="none" stroke-dasharray="2 3"/>
+<!-- head -->
+<g class="head">
+<path d="M101 128Q101 86 150 86Q199 86 199 128Q199 176 150 194Q101 176 101 128Z" fill="url(#gSkin)" stroke="#000" stroke-width="2.6"/>
+<path d="M105 150Q112 184 150 192Q128 176 124 150Z" fill="#000" opacity=".07"/>
+<ellipse class="blush" cx="116" cy="168" rx="10" ry="5" fill="#9a9a9a" opacity=".5"/><ellipse class="blush" cx="184" cy="168" rx="10" ry="5" fill="#9a9a9a" opacity=".5"/>
+<g stroke="#000" stroke-width="1" opacity=".5"><path d="M110 166H122M112 169H122M178 166H190M178 169H188"/></g>
+<g class="eyes">
+<g><path d="M110 148Q126 126 144 142Q142 170 126 172Q110 168 110 148Z" fill="#fff" stroke="none"/>
+<g clip-path="url(#cL)"><g id="pL"><ellipse cx="127" cy="152" rx="15" ry="20" fill="url(#gIris)"/><ellipse cx="127" cy="154" rx="7" ry="11" fill="#000"/><circle cx="122" cy="145" r="4.5" fill="#fff"/><circle cx="132" cy="160" r="2.2" fill="#fff"/><path d="M116 156Q127 168 138 156" stroke="#fff" stroke-width="1" fill="none" opacity=".4"/></g></g>
+<path d="M107 150Q112 128 132 134Q142 138 146 146" stroke="#000" stroke-width="3.4" fill="none" stroke-linecap="round"/><path d="M107 150L101 146M109 142L103 136" stroke="#000" stroke-width="2.2" stroke-linecap="round"/></g>
+<g><path d="M190 148Q174 126 156 142Q158 170 174 172Q190 168 190 148Z" fill="#fff" stroke="none"/>
+<g clip-path="url(#cR)"><g id="pR"><ellipse cx="173" cy="152" rx="15" ry="20" fill="url(#gIris)"/><ellipse cx="173" cy="154" rx="7" ry="11" fill="#000"/><circle cx="168" cy="145" r="4.5" fill="#fff"/><circle cx="178" cy="160" r="2.2" fill="#fff"/><path d="M162 156Q173 168 184 156" stroke="#fff" stroke-width="1" fill="none" opacity=".4"/></g></g>
+<path d="M193 150Q188 128 168 134Q158 138 154 146" stroke="#000" stroke-width="3.4" fill="none" stroke-linecap="round"/><path d="M193 150L199 146M191 142L197 136" stroke="#000" stroke-width="2.2" stroke-linecap="round"/></g>
+</g>
+<path d="M114 126Q126 118 140 124M160 124Q174 118 186 126" stroke="#000" stroke-width="2" fill="none" stroke-linecap="round"/>
+<path d="M149 166Q151 170 153 167" stroke="#000" stroke-width="1.4" fill="none"/>
+<path class="mouth-s" d="M141 176Q150 183 159 176" stroke="#000" stroke-width="2.2" fill="none" stroke-linecap="round"/><path class="mouth-s" d="M156 177L160 175" stroke="#000" stroke-width="1.5"/>
+<g class="mouth-o"><ellipse cx="150" cy="178" rx="6" ry="7" fill="#000"/><ellipse cx="150" cy="182" rx="3.5" ry="2.6" fill="#8a8a8a"/></g>
+<!-- bangs & side locks -->
+<g class="hairsway b"><path d="M97 116Q99 96 150 92Q201 96 203 116L206 160Q197 134 191 126Q187 150 178 128Q171 146 163 122Q155 146 148 120Q140 148 132 124Q125 142 117 126Q110 154 94 160Z" fill="url(#gHair)" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/>
+<path d="M99 126Q86 176 94 222Q108 208 112 164Z" fill="url(#gHair)" stroke="#000" stroke-width="2.2"/><path d="M201 126Q214 176 206 222Q192 208 188 164Z" fill="url(#gHair)" stroke="#000" stroke-width="2.2"/>
+<path d="M116 108Q140 100 170 108" stroke="#fff" stroke-width="2.4" fill="none" opacity=".55" stroke-linecap="round"/><path d="M104 150Q100 180 104 204M196 150Q200 180 196 204" stroke="#fff" stroke-width="1.4" fill="none" opacity=".4"/>
+<g transform="rotate(-18 112 132)"><rect x="104" y="129" width="16" height="4" fill="#fff" stroke="#000" stroke-width="1"/></g><g transform="rotate(18 112 132)"><rect x="104" y="129" width="16" height="4" fill="#fff" stroke="#000" stroke-width="1"/></g></g>
+<!-- hat -->
+<path d="M104 102Q104 54 150 50Q196 54 196 102Z" fill="url(#gHat)" stroke="#000" stroke-width="2.6"/>
+<path d="M126 56Q124 80 128 98M150 52V98M174 56Q176 80 172 98" stroke="#000" stroke-width="1" opacity=".3" fill="none"/>
+<path d="M104 90Q150 100 196 90L196 101Q150 111 104 101Z" fill="#000"/>
+<path d="M104 95Q150 105 196 95" stroke="#fff" stroke-width="1" stroke-dasharray="3 4" fill="none"/>
+<path d="M150 66L157 74L150 82L143 74Z" fill="#000"/><path d="M150 70L153 74L150 78L147 74Z" fill="#fff"/>
+<path d="M76 108Q80 86 150 86Q220 86 224 108Q220 124 150 124Q80 124 76 108Z" fill="url(#gHat)" stroke="#000" stroke-width="2.6"/>
+<path d="M68 111Q150 136 232 111Q150 123 68 111Z" fill="#9c9c9c" opacity=".55"/>
+<path d="M80 104Q150 94 220 104" stroke="#000" stroke-width="1" opacity=".3" fill="none" stroke-dasharray="2 3"/>
+<path d="M79 112Q150 122 221 112" stroke="#000" stroke-width="1" opacity=".5" fill="none" stroke-dasharray="1 4"/>
+</g>
+</g></g>
+</svg></div>
+
+<div id="wbar"><div id="wrow"><div id="netsel"><button type="button" id="netbtn" aria-haspopup="listbox" aria-expanded="false"><span id="netdot"></span><span id="networkPill">devnet</span><span class="caret">▾</span></button>
+<div id="netmenu" role="listbox" aria-label="Network"><div role="option" aria-selected="true" class="nopt on" id="optDev" tabindex="0">Devnet<small>Working. Test funds only.</small></div><div role="option" aria-disabled="true" class="nopt dis" id="optMain" title="Mainnet: not available yet. Unaudited, insecure test setup.">Mainnet<small>Not available yet. Unaudited, insecure test setup.</small></div></div></div>
+<button id="wbtn" class="primary"><span id="wdot"></span><span id="wtxt">Connect Phantom</span></button></div>
+<div id="wmenu"><div class="wm-row"><span class="lbl">ADDRESS</span><span id="wmaddr" class="mono"></span></div><div class="wm-row"><span class="lbl">BALANCE</span><span id="wmbal"></span></div><button id="wmcopy">Copy address</button><button id="wmdisc">Disconnect</button></div></div>
+<div id="wmodal"><div class="box"><h3>Connect wallet</h3><div id="wmsg"></div><a id="wget" class="wopt" target="_blank" rel="noopener" href="https://phantom.com/download">Install Phantom</a><button id="wbrowser" class="wopt">Use a browser wallet (devnet, one click)</button><button id="wclose">Close</button></div></div>
+<h1>Private Send — Solana</h1>
+<div class="sub"><span id="progId" class="mono"></span></div>
+<div id="modeWrap"><div class="seg" role="tablist" aria-label="Mode"><span class="seg-pill" id="segPill"></span><button type="button" role="tab" id="tabSend" class="seg-btn on" aria-selected="true" aria-controls="sendPanel">Send</button><button type="button" role="tab" id="tabBridge" class="seg-btn" aria-selected="false" aria-controls="bridgePanel">Bridge</button></div></div>
+
+<div id="stage">
+<div class="panel" id="sendPanel">
+  <h2>Send</h2>
+  <div class="step"><b>1</b>Recipient</div>
+  <div class="row">
+    <input id="psRecipient" placeholder="Address or receive code, or empty for a new address">
+  </div>
+  <div class="step"><b>2</b>Amount</div>
+  <input id="psAmount" type="number" min="0" step="0.001" value="0.035" style="min-width:110px"> <span class="hint" style="margin:0">SOL</span>
+  <div class="hint" style="margin:6px 0">Devnet only. Use devnet SOL (faucet.solana.com). Wait at most: <select id="wait" style="background:#000;color:#fff;border:1px solid #444;padding:3px"><option value="0.25">15 min</option><option value="1">1 h</option><option value="6">6 h</option><option value="24">24 h</option><option value="0">no cap</option></select></div>
+  <div class="step"><b>3</b>Review and send</div>
+  <div id="psPreview" style="display:none"></div>
+  <div id="anonSet" class="hint">anonymity set: …</div>
+  <div class="row" style="margin-top:10px">
+    <button id="btnPrivateSend" class="primary" style="font-size:16px">Send privately</button>
+  </div>
+  <pre id="psResult"></pre>
+  <details class="limits" id="rxBox"><summary>Receive</summary>
+   <div class="hint">Your receive code. The secret key is made in this browser and stays in this browser (localStorage). Anyone can pay this code inside the pool; the amount is hidden on-chain and only your key can read the payment.</div>
+   <input id="rxCode" readonly placeholder="no wallet yet"><div style="margin-top:8px"><button id="rxNew" type="button" class="primary" style="font-size:14px">Create receive wallet</button> <button id="rxScan" type="button" class="primary" style="font-size:14px">Scan for payments</button></div>
+   <div id="rxBal" class="hint"></div><div id="rxList" class="hint"></div>
+   <input id="rxTo" placeholder="Withdraw to address" style="margin-top:8px"><button id="rxWd" type="button" class="primary" style="font-size:14px;margin-top:6px">Withdraw first payment</button>
+   <div id="rxMsg" class="hint"></div>
+   <div class="hint">Limits: for a withdrawal this demo server builds the proof and receives your key for that one proof (no in-browser prover yet), so the server operator could see it. Back up your key: clearing browser data loses the funds. A withdrawal pays out the full note, so its amount is public.</div></details>
+  <details class="limits"><summary>Limits</summary><div class="hint">Experimental, devnet only, test funds, not audited. Your payment goes into a shielded pool, is split into standard-size parts and sent to the recipient one part at a time at spread-out times through rotating relayers. That makes linking harder, not impossible. What still leaks: deposits and the part-sized exits are public on-chain; the recipient address and each part amount are visible; the fee is fixed and visible; timing can still correlate; on devnet the pool has little independent traffic (mostly test traffic), so the crowd to hide in is small. Larger amounts relative to independent traffic leak more: the best any scheme can reach is a guess probability of at least V/(V+B) (V your amount, B independent traffic in the window), so a big send needs a long wait. Test wallets trace to a few funding sources; relayers, RPC and the tunnel see your IP; one-party trusted setup; this demo server holds the note secrets and proves for you, so its operator can see everything. A send to a receive code hides the amount but stays inside this server. Not built: browser-side proving, encrypted memos, merging notes, the bridge.</div></details>
+  <details class="limits" id="benchBox"><summary>Benchmark</summary><div id="benchOut" class="hint">loading...</div></details>
+</div>
+
+<div class="panel off-r" id="bridgePanel" aria-hidden="true" inert>
+  <h2>Bridge <span class="bgbadge">COMING SOON</span></h2>
+  <div class="bgrow"><div class="bgbox"><small>FROM</small>Another chain</div><div class="bgarrow">→</div><div class="bgbox"><small>TO</small>Solana devnet</div></div>
+  <ol class="bgsteps"><li>Lock funds on the source chain</li><li>Prove the lock</li><li>Receive privately on Solana</li></ol>
+  <button type="button" disabled>Not available yet</button>
+  <div class="hint" style="margin-top:10px">Design document only. Nothing here moves funds between chains.</div>
+</div>
+
+</div>
+<div id="txpop"><div class="box"><h3 id="txtitle">✓ Transactions</h3><div id="txlist"></div><button id="txclose" class="primary">Close</button></div></div>
+<script>
+(function(){var ts=document.getElementById('tabSend'),tb=document.getElementById('tabBridge'),pill=document.getElementById('segPill'),s=document.getElementById('sendPanel'),r=document.getElementById('bridgePanel');
+function hide(el,cls){el.classList.remove('off-l','off-r');el.classList.add(cls);el.setAttribute('aria-hidden','true');el.setAttribute('inert','')}
+function show(el){el.classList.remove('off-l','off-r');el.removeAttribute('aria-hidden');el.removeAttribute('inert')}
+function set(m){var b=m==='bridge';ts.classList.toggle('on',!b);tb.classList.toggle('on',b);ts.setAttribute('aria-selected',!b);tb.setAttribute('aria-selected',b);ts.tabIndex=b?-1:0;tb.tabIndex=b?0:-1;pill.style.transform=b?'translate3d(100%,0,0)':'translate3d(0,0,0)';if(b){hide(s,'off-l');show(r)}else{hide(r,'off-r');show(s)}}
+ts.onclick=function(){set('send')};tb.onclick=function(){set('bridge')};
+[ts,tb].forEach(function(el){el.onkeydown=function(e){if(e.key==='ArrowRight'){set('bridge');tb.focus()}else if(e.key==='ArrowLeft'){set('send');ts.focus()}}});window.__setMode=set})();
+window.showTxPopup=function(r){var c=location.href.indexOf('x')>=0,l=document.getElementById('txlist');l.textContent='';
+function add(t,s){var d=document.createElement('div');d.className='lbl';d.textContent=t;l.appendChild(d);var a=document.createElement('a');a.href='https://solscan.io/tx/'+encodeURIComponent(s)+'?cluster=devnet';a.target='_blank';a.rel='noopener';a.textContent=s;l.appendChild(a)}
+r.deposits.forEach(function(s,i){add('DEPOSIT'+(r.deposits.length>1?' '+(i+1):''),s)});r.withdraws.forEach(function(s,i){add('WITHDRAW'+(r.withdraws.length>1?' '+(i+1):''),s)});
+if(r.simulated){var d=document.createElement('div');d.className='lbl';d.textContent='WITHDRAW: simulated (public demo), no tx';l.appendChild(d)}
+document.getElementById('txpop').classList.add('on')};
+document.getElementById('txclose').onclick=function(){document.getElementById('txpop').classList.remove('on')};
+</script>
+<script>
+(function(){var sel=document.getElementById('netsel'),btn=document.getElementById('netbtn'),dis=document.getElementById('optMain');
+function set(o){sel.classList.toggle('open',o);btn.setAttribute('aria-expanded',o)}
+btn.onclick=function(e){e.stopPropagation();set(!sel.classList.contains('open'))};
+document.getElementById('optDev').onclick=function(){set(false)};
+dis.onclick=function(e){e.stopPropagation()};
+document.addEventListener('click',function(){set(false)});document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false)});
+})();
+</script>
+<script src="/vendor/buffer.min.js"></script>
+<script src="/vendor/solana-web3.js"></script>
+
+
+
+
+<script>
+(function(){var g=document.getElementById('girl'),b=document.getElementById('bubble'),pl=document.getElementById('pL'),pr=document.getElementById('pR');if(!g)return;
+var L=["I'm a white hat. This is DEVNET only.","Do not use real funds.","Nothing is 100% untraceable. I'll be honest.","Your deposit stays public. Only the link to the recipient is cut.","More users means a bigger crowd to hide in.","Hey, stop poking me!"];var li=0,tm,tt;
+function say(t){b.textContent=t;b.classList.add('on');g.classList.add('talk');clearTimeout(tm);clearTimeout(tt);tt=setTimeout(function(){g.classList.remove('talk')},1800);tm=setTimeout(function(){b.classList.remove('on')},4200)}
+g.addEventListener('click',function(){g.classList.remove('wave');void g.offsetWidth;g.classList.add('wave');setTimeout(function(){g.classList.remove('wave')},1700);say(L[li++%L.length])});
+g.addEventListener('mouseenter',function(){g.classList.add('hover');if(!b.classList.contains('on'))say('Hi! Click me.')});g.addEventListener('mouseleave',function(){g.classList.remove('hover')});
+function look(x,y){var r=g.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height*.3,dx=x-cx,dy=y-cy,d=Math.hypot(dx,dy)||1,k=Math.min(1,d/260);var ox=dx/d*4.5*k,oy=dy/d*3.5*k;var t='translate('+ox.toFixed(2)+'px,'+oy.toFixed(2)+'px)';pl.style.transform=t;pr.style.transform=t}
+document.addEventListener('mousemove',function(e){look(e.clientX,e.clientY)});document.addEventListener('touchmove',function(e){var t=e.touches[0];if(t)look(t.clientX,t.clientY)},{passive:true});
+setInterval(function(){if(!b.classList.contains('on'))say(L[Math.floor(Math.random()*L.length)])},30000);setInterval(function(){g.classList.remove('wave');void g.offsetWidth;g.classList.add('wave');setTimeout(function(){g.classList.remove('wave')},1700)},9000);setTimeout(function(){say('Welcome. Devnet demo, not real money.')},1500);
+})();
+</script>
+<script>
+(function(){var $=function(i){return document.getElementById(i)},bar=$('wbar'),btn=$('wbtn'),menu=$('wmenu'),modal=$('wmodal');
+var short=function(s){return s?s.slice(0,4)+'…'+s.slice(-4):''},mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+function prov(){var p=window.phantom&&window.phantom.solana;return p&&p.isPhantom?p:null}
+var walletType='phantom';function activePk(){var p=prov();return p&&p.publicKey?p.publicKey.toString():null}
+function ui(){var pk=activePk();if(pk){bar.classList.add('on');$('wtxt').textContent=(walletType==='phantom'?'Phantom ':'Browser ')+short(pk);$('wmaddr').textContent=short(pk);}else{bar.classList.remove('on');$('wtxt').textContent='Connect Phantom';menu.classList.remove('open')}}
+async function refreshWallet(){var pk=activePk();ui();if(!pk)return;try{var r=await fetch('https://api.devnet.solana.com',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getBalance',params:[pk]})});var j=await r.json();$('wmbal').textContent=(j.result.value/1e9).toFixed(4)+' SOL (devnet)'}catch(e){$('wmbal').textContent='balance unavailable'}}
+function openModal(msg,showInstall){$('wmsg').textContent=msg;$('wget').style.display=showInstall?'block':'none';modal.classList.add('on')}
+async function connectPhantom(){var p=prov();
+ if(!p){if(mobile){location.href='https://phantom.com/ul/browse/'+encodeURIComponent(location.href)+'?ref='+encodeURIComponent(location.origin);return}
+  openModal('Phantom was not found in this browser. Install it and reload, or use a browser wallet for devnet tests.',true);return}
+ btn.disabled=true;$('wtxt').textContent='Waiting for Phantom…';
+ try{var r=await p.connect();phantomPk=r.publicKey.toString();walletType='phantom';saveWalletState();ui();refreshWallet();}
+ catch(e){ui();if(e&&e.code===4001){$('wtxt').textContent='Rejected, try again';setTimeout(ui,2200)}else openModal('Connect failed: '+((e&&e.message)||e),false)}
+ finally{btn.disabled=false}}
+btn.onclick=function(){if(activePk()){menu.classList.toggle('open')}else connectPhantom()};
+$('wmdisc').onclick=function(){$('btnDisconnect').onclick();menu.classList.remove('open');setTimeout(ui,50)};
+$('wmcopy').onclick=function(){var t=activePk();try{navigator.clipboard.writeText(t);$('wmcopy').textContent='Copied ✓';setTimeout(function(){$('wmcopy').textContent='Copy address'},1500)}catch(e){}};
+$('wclose').onclick=function(){modal.classList.remove('on')};
+$('wbrowser').onclick=async function(){modal.classList.remove('on');await $('btnBrowser').onclick()};
+document.addEventListener('click',function(e){if(!bar.contains(e.target))menu.classList.remove('open')});
+var p=prov();if(p&&p.on){p.on('disconnect',function(){if(walletType==='phantom'){walletType=null;phantomPk=null;localStorage.removeItem('pp_wallet');refreshWallet()}});p.on('accountChanged',function(k){if(walletType==='phantom'&&k){phantomPk=k.toString();saveWalletState();refreshWallet()}})}
+setTimeout(ui,1500);
+})();
+</script>
+<script>(function(){var r=document.getElementById('psResult');if(!r)return;new MutationObserver(function(){var t=r.textContent||'';r.classList.toggle('pulse',/…$/.test(t.trim()));r.style.animation='none';void r.offsetWidth;r.style.animation=''}).observe(r,{childList:true,characterData:true,subtree:true})})();</script>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var sid=localStorage.gsid;if(!sid){sid=Array.from(crypto.getRandomValues(new Uint8Array(8))).map(function(x){return(x%36).toString(36)}).join('');localStorage.gsid=sid}
+
+var Q=null,wallet=null,prov=null,W3=window.solanaWeb3,conn=null,signing=false;
+var COL={green:'#6f6',amber:'#fc3',red:'#f66'};
+function api(p,o){return fetch(p,o).then(function(r){return r.json()})}
+function post(p,b){b.sid=sid;return api(p,{method:'POST',body:JSON.stringify(b)})}
+function shortA(a){return a.slice(0,4)+'...'+a.slice(-4)}
+// ---- wallet (Phantom, signing only; the page never asks for keys or a seed) ----
+function getProv(){var p=(window.phantom&&window.phantom.solana)||window.solana;return p&&p.isPhantom?p:null}
+function setWallet(pk){wallet=pk;$('wtxt').textContent=pk?shortA(pk):'Connect Phantom';$('wdot').style.opacity=pk?1:.4;if(pk){$('wmaddr').textContent=shortA(pk);if(W3){conn=conn||new W3.Connection('https://api.devnet.solana.com','confirmed');conn.getBalance(new W3.PublicKey(pk)).then(function(b){$('wmbal').textContent=(b/1e9).toFixed(3)+' SOL'}).catch(function(){})}}est()}
+$('wbtn').onclick=function(e){e.stopPropagation();if(wallet){$('wmenu').classList.toggle('open');return}
+ prov=getProv();if(!prov){$('wmsg').textContent='Phantom was not found in this browser. It is only used to sign the deposit (devnet).';$('wmodal').classList.add('on');return}
+ prov.connect().then(function(r){setWallet(r.publicKey.toString())}).catch(function(){})};
+if($('wbrowser'))$('wbrowser').style.display='none';
+$('wclose').onclick=function(){$('wmodal').classList.remove('on')};
+$('wmdisc').onclick=function(){if(prov&&prov.disconnect)prov.disconnect();setWallet(null);$('wmenu').classList.remove('open')};
+if($('wmcopy'))$('wmcopy').onclick=function(){navigator.clipboard&&navigator.clipboard.writeText(wallet||'')};
+document.addEventListener('click',function(){$('wmenu').classList.remove('open')});
+setTimeout(function(){var p=getProv();if(p&&p.connect){prov=p;p.connect({onlyIfTrusted:true}).then(function(r){setWallet(r.publicKey.toString())}).catch(function(){})}},300);
+// ---- quote ----
+function fmtMsg(j){return j.ok?(j.line+(j.message&&j.status!=='internal'?' '+j.message:'')):(j.msg||'')}
+var cf=document.createElement('label');cf.style.cssText='display:none;margin:8px 0;color:#fff;font-size:12px';cf.innerHTML='<input type="checkbox" id="cf" style="width:auto"> I understand the guess probability shown above and want to send anyway.';$('psPreview').parentNode.insertBefore(cf,$('psPreview').nextSibling);
+function est(){var amt=$('psAmount').value;if(!(+amt>0)){$('psPreview').style.display='none';return}
+ api('/api/quote?sol='+encodeURIComponent(amt)+'&to='+encodeURIComponent($('psRecipient').value.trim())+'&wait='+$('wait').value+(wallet?'&wallet='+wallet:'')).then(function(j){Q=j.ok?j:null;var p=$('psPreview');p.style.display='block';p.textContent=fmtMsg(j);p.style.borderLeft=(j.ok&&COL[j.status])?'4px solid '+COL[j.status]:'1px solid #444';cf.style.display=(j.ok&&j.status!=='green'&&j.status!=='internal')?'block':'none';$('cf').checked=false}).catch(function(){})}
+var tmr;function dest(){clearTimeout(tmr);tmr=setTimeout(est,350)}
+$('psAmount').oninput=dest;$('psRecipient').oninput=dest;$('wait').onchange=est;est();
+api('/api/status').then(function(j){$('anonSet').textContent=j.anon_line||'anonymity set: unknown'});
+// ---- send ----
+$('btnPrivateSend').onclick=function(){
+ if(Q&&Q.status!=='green'&&Q.status!=='internal'&&!$('cf').checked){alert('Please tick the confirmation: you are sending with the guess probability shown.');return}
+ $('btnPrivateSend').disabled=true;
+ post('/api/pay',{recipient:$('psRecipient').value,sol:+$('psAmount').value,wait:+$('wait').value,confirm_p:Q&&Q.P!=null?Q.P:0,wallet:wallet||''}).then(function(j){if(j.error){alert(j.error);$('btnPrivateSend').disabled=false}poll()})};
+function signDeposit(){if(signing)return;signing=true;
+ post('/api/deposit-tx',{}).then(function(j){if(j.error){signing=false;return}
+  var tx=W3.Transaction.from(Uint8Array.from(atob(j.tx),function(c){return c.charCodeAt(0)}));
+  return prov.signTransaction(tx).then(function(st){var raw=st.serialize();var s='';for(var i=0;i<raw.length;i++)s+=String.fromCharCode(raw[i]);return post('/api/deposit-submit',{tx:btoa(s)})}).then(function(r){signing=false;if(r&&r.error)alert(r.error);poll()})}).catch(function(e){signing=false;$('psResult').textContent='Signature cancelled or failed.'})}
+function poll(){api('/api/state?sid='+sid).then(function(j){
+ if(j.paused&&!window.__pw){$('psResult').textContent=''}
+ 
+ var p=j.pay;if(!p){$('btnPrivateSend').disabled=false;return}
+ var act=p.status!=='done'&&!p.failed;$('btnPrivateSend').disabled=act;
+ var t;if(p.failed)t='Failed. Please try again later.';else if(p.status==='done')t='Done. '+p.parts+' of '+p.parts+' parts delivered.';else if(p.await_sig)t='Waiting for your wallet signature (deposit)...';else if(p.status==='queued')t=j.paused?'Queued (paused for a moment, starts automatically)':'Queued';else t='Sending... '+p.done_parts+' of '+p.parts+' delivered'+(p.next_in_s<1e8&&!p.internal?' (next in ~'+Math.max(1,Math.round(p.next_in_s/60))+' min)':'');
+ if(p.P_now!=null&&!p.internal&&p.status!=='done')t='[guess probability now ~'+(p.P_now*100).toFixed(1)+'%'+(p.extended?', schedule extended x'+p.extended:'')+'] '+t;
+ var h='<div>'+t+'</div>';if(p.newaddr)h+='<div class="hint">New address: <span class="mono">'+p.recipient+'</span> <a href="#" id="shk">show devnet key</a></div>';
+ h+='<div class="hint">'+p.txs.filter(function(x){return x.type!=='deposit'}).map(function(x,i){return '<a href="https://explorer.solana.com/tx/'+x.sig+'?cluster=devnet" target=_blank>part '+(i+1)+'</a>'}).join(' · ')+'</div>';
+ $('psResult').innerHTML=h;var k=$('shk');if(k)k.onclick=function(e){e.preventDefault();api('/api/key?sid='+sid).then(function(x){alert(JSON.stringify(x))})};
+ if(p.await_sig&&prov&&wallet)signDeposit()})}
+setInterval(poll,3000);poll();
+// ---- benchmark ----
+var bl=false;$('benchBox').addEventListener('toggle',function(){if(!$('benchBox').open||bl)return;bl=true;api('/api/bench').then(function(b){var h='';
+ b.sections.forEach(function(s){h+='<h4 style="margin:12px 0 4px">'+s.title+'</h4><table style="width:100%;font-size:12px">'+s.rows.map(function(r){return '<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>'}).join('')+'</table>';if(s.note)h+='<div class="hint">'+s.note+'</div>'});
+ h+='<h4 style="margin:12px 0 4px">Caveats</h4><ul class="hint">'+b.caveats.map(function(c){return '<li>'+c+'</li>'}).join('')+'</ul><div class="hint">Reproduce: '+b.reproduce+'</div><div class="hint">Generated '+b.generated+'</div>';$('benchOut').innerHTML=h})});
+})();
+</script>
+<script type="module">
+import '/vendor/gp-wallet.mjs';
+const $=id=>document.getElementById(id);let W=null,found=[];
+try{W=JSON.parse(localStorage.gpwallet||'null')}catch(e){}
+const post=async(p,b)=>(await fetch(p,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({sid:localStorage.gsid},b))})).json();
+const msg=t=>{$('rxMsg').textContent=t};
+function show(){$('rxCode').value=W?W.code:'';}
+$('rxNew').onclick=async()=>{if(W&&!confirm('Replace the existing wallet? Funds on it are lost unless backed up.'))return;W=await GP.newWallet();localStorage.gpwallet=JSON.stringify(W);found=[];show();msg('Wallet created in this browser.')};
+$('rxScan').onclick=async()=>{if(!W)return msg('Create a wallet first.');msg('Scanning pool memos...');const r=await (await fetch('/api/memos')).json();found=[];
+ for(const it of r.items){const m=await GP.openMemo(W.xpriv,it.memo);if(!m)continue;const idx=it.idx+m.slot;const c=GP.H(m.amt,W.pk,m.blind);const nf=GP.H(W.sk,m.blind,idx).toString();found.push({amt:m.amt,blind:m.blind,idx,nf,c:c.toString(),sig:it.sig})}
+ const sp=found.length?(await post('/api/nfspent',{nfs:found.map(f=>f.nf)})).spent:{};found=found.filter(f=>!sp[f.nf]);
+ $('rxBal').textContent=(found.reduce((a,f)=>a+Number(f.amt),0)/1e9).toFixed(4)+' SOL received (unspent), '+found.length+' payment(s)';
+ $('rxList').textContent=found.map(f=>(Number(f.amt)/1e9).toFixed(4)+' SOL').join(', ');msg('Scan done.')};
+$('rxWd').onclick=async()=>{if(!W||!found.length)return msg('Nothing to withdraw. Scan first.');const to=$('rxTo').value.trim();if(!to)return msg('Enter a withdraw address.');const f=found[0];msg('Proving and sending (about 10 s)...');
+ const r=await post('/api/withdraw',{sk:W.sk,to,note:{amt:f.amt,blind:f.blind,idx:f.idx}});if(r.ok){msg('Withdrawn '+r.net_sol+' SOL. tx '+r.sig);found.shift();$('rxBal').textContent='';}else msg('Failed: '+(r.error||'error'))};
+show();
+</script>
+</body>
+</html>
