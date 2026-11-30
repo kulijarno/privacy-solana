@@ -1,0 +1,8 @@
+[package]
+name = "giling2"
+type = "bin"
+authors = ["privacy-solana"]
+
+[dependencies]
+poseidon = { tag = "v0.4.0", git = "https://github.com/noir-lang/poseidon" }
+
