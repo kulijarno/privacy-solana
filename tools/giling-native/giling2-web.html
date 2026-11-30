@@ -358,16 +358,16 @@ h1{margin-bottom:10px}
   <div id="psPreview" style="display:none"></div>
   <div id="anonSet" class="hint">anonymity set: …</div>
   <div class="row" style="margin-top:10px">
-    <button id="btnPrivateSend" class="primary" style="font-size:16px">Send privately</button>
+    <div id="gpBal" class="hint" style="margin-top:10px">Pool balance: 0.0000 SOL (held in this browser)</div><div style="display:flex;gap:8px;align-items:center;margin:6px 0"><input id="gpAddAmt" type="number" step="0.001" min="0.01" value="0.1" style="max-width:110px"><button id="gpAdd" type="button" style="font-size:13px">Add funds (Phantom, public deposit)</button></div><button id="btnPrivateSend" class="primary" style="font-size:16px">Send privately</button>
   </div>
   <pre id="psResult"></pre>
   <details class="limits" id="rxBox"><summary>Receive</summary>
    <div class="hint">Your receive code. The secret key is made in this browser and stays in this browser (localStorage). Anyone can pay this code inside the pool; the amount is hidden on-chain and only your key can read the payment.</div>
    <input id="rxCode" readonly placeholder="no wallet yet"><div style="margin-top:8px"><button id="rxNew" type="button" class="primary" style="font-size:14px">Create receive wallet</button> <button id="rxScan" type="button" class="primary" style="font-size:14px">Scan for payments</button></div>
    <div id="rxBal" class="hint"></div><div id="rxList" class="hint"></div>
-   <input id="rxTo" placeholder="Withdraw to address" style="margin-top:8px"><button id="rxWd" type="button" class="primary" style="font-size:14px;margin-top:6px">Withdraw first payment</button>
+   <button id="rxBackup" type="button" class="primary" style="font-size:14px;margin-top:8px">Back up wallet (copy)</button>
    <div id="rxMsg" class="hint"></div>
-   <div class="hint">Limits: for a withdrawal this demo server builds the proof and receives your key for that one proof (no in-browser prover yet), so the server operator could see it. Back up your key: clearing browser data loses the funds. A withdrawal pays out the full note, so its amount is public.</div></details>
+   <div class="hint">Your secret key and notes live only in this browser. Proofs are made in this browser (about 15 s each, first one downloads about 40 MB). Back up the wallet: clearing browser data loses the funds.</div></details>
   <details class="limits"><summary>Limits</summary><div class="hint">Experimental, devnet only, test funds, not audited. Your payment goes into a shielded pool, is split into standard-size parts and sent to the recipient one part at a time at spread-out times through rotating relayers. That makes linking harder, not impossible. What still leaks: deposits and the part-sized exits are public on-chain; the recipient address and each part amount are visible; the fee is fixed and visible; timing can still correlate; on devnet the pool has little independent traffic (mostly test traffic), so the crowd to hide in is small. Larger amounts relative to independent traffic leak more: the best any scheme can reach is a guess probability of at least V/(V+B) (V your amount, B independent traffic in the window), so a big send needs a long wait. Test wallets trace to a few funding sources; relayers, RPC and the tunnel see your IP; one-party trusted setup; this demo server holds the note secrets and proves for you, so its operator can see everything. A send to a receive code hides the amount but stays inside this server. Not built: browser-side proving, encrypted memos, merging notes, the bridge.</div></details>
   <details class="limits" id="benchBox"><summary>Benchmark</summary><div id="benchOut" class="hint">loading...</div></details>
 </div>
@@ -505,22 +505,7 @@ var bl=false;$('benchBox').addEventListener('toggle',function(){if(!$('benchBox'
  h+='<h4 style="margin:12px 0 4px">Caveats</h4><ul class="hint">'+b.caveats.map(function(c){return '<li>'+c+'</li>'}).join('')+'</ul><div class="hint">Reproduce: '+b.reproduce+'</div><div class="hint">Generated '+b.generated+'</div>';$('benchOut').innerHTML=h})});
 })();
 </script>
-<script type="module">
-import '/vendor/gp-wallet.mjs';
-const $=id=>document.getElementById(id);let W=null,found=[];
-try{W=JSON.parse(localStorage.gpwallet||'null')}catch(e){}
-const post=async(p,b)=>(await fetch(p,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({sid:localStorage.gsid},b))})).json();
-const msg=t=>{$('rxMsg').textContent=t};
-function show(){$('rxCode').value=W?W.code:'';}
-$('rxNew').onclick=async()=>{if(W&&!confirm('Replace the existing wallet? Funds on it are lost unless backed up.'))return;W=await GP.newWallet();localStorage.gpwallet=JSON.stringify(W);found=[];show();msg('Wallet created in this browser.')};
-$('rxScan').onclick=async()=>{if(!W)return msg('Create a wallet first.');msg('Scanning pool memos...');const r=await (await fetch('/api/memos')).json();found=[];
- for(const it of r.items){const m=await GP.openMemo(W.xpriv,it.memo);if(!m)continue;const idx=it.idx+m.slot;const c=GP.H(m.amt,W.pk,m.blind);const nf=GP.H(W.sk,m.blind,idx).toString();found.push({amt:m.amt,blind:m.blind,idx,nf,c:c.toString(),sig:it.sig})}
- const sp=found.length?(await post('/api/nfspent',{nfs:found.map(f=>f.nf)})).spent:{};found=found.filter(f=>!sp[f.nf]);
- $('rxBal').textContent=(found.reduce((a,f)=>a+Number(f.amt),0)/1e9).toFixed(4)+' SOL received (unspent), '+found.length+' payment(s)';
- $('rxList').textContent=found.map(f=>(Number(f.amt)/1e9).toFixed(4)+' SOL').join(', ');msg('Scan done.')};
-$('rxWd').onclick=async()=>{if(!W||!found.length)return msg('Nothing to withdraw. Scan first.');const to=$('rxTo').value.trim();if(!to)return msg('Enter a withdraw address.');const f=found[0];msg('Proving and sending (about 10 s)...');
- const r=await post('/api/withdraw',{sk:W.sk,to,note:{amt:f.amt,blind:f.blind,idx:f.idx}});if(r.ok){msg('Withdrawn '+r.net_sol+' SOL. tx '+r.sig);found.shift();$('rxBal').textContent='';}else msg('Failed: '+(r.error||'error'))};
-show();
-</script>
+
+<script>if(window.Buffer&&window.Buffer.Buffer)window.Buffer=window.Buffer.Buffer;</script><script src="/zk/gp2.js"></script><script src="/zk/gp2-ui.js"></script>
 </body>
 </html>
