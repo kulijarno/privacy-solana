@@ -90,7 +90,8 @@ async function spend({ins,outs,pubIn=0n,pubOut=0n,rcp,payer,job,step}){
  step.pend={idx,oc0:String(L.commit(outs[0]))};save();
  const t0=Date.now();const p=L.prove({tree:TREE,ins,outs,pubIn,pubOut,rh});
  const sig=await sendTx([cuIx,L.ix({root:p.root,nfs:p.nfs,ocs:p.ocs,pubIn,pubOut,rh,proof:p.proof,memo,recipient:dummy,relayer:payer.publicKey})],payer);
- return {sig,idx,prove_ms:p.ms,total_ms:Date.now()-t0}}
+ let real=idx;try{await sync();const c0=L.commit(outs[0]);const f=TREE.leaves.findIndex(l=>l===c0);if(f>=0)real=f}catch(e){}
+ return {sig,idx:real,prove_ms:p.ms,total_ms:Date.now()-t0}}
 async function runStep(job,step){const s=sess(job.sid);
  // crash-resume: if the pending output already landed on chain, mark done without resending
  if(step.pend){await sync();if(TREE.leaves[step.pend.idx]!==undefined&&String(TREE.leaves[step.pend.idx])===step.pend.oc0){step.resumed=true;return finish(job,step,null,step.pend.idx)}}
