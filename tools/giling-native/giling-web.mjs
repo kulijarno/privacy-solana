@@ -113,7 +113,7 @@ async function replan(j){if(j.kind!=='pay'||j.internal||j.mode!=='planner'||!j.p
  const el=(now-j.t0)/3600e3;if(el<0.05)return;const ex=await indepExits(j.t0/1000);const meas=ex.reduce((a,e)=>a+e.d,0);const expc=G.backgroundVolume(j.prof,el,0);
  const rem=j.steps.filter(x=>x.type==='exit'&&!x.done);if(!rem.length)return;const ratio=expc>0?meas/expc:1;const Brem=G.backgroundVolume(j.prof,j.win,el)*0+G.backgroundVolume(j.prof,Math.max(0,j.win-el),el);
  const Vrem=rem.reduce((a,x)=>a+Number(j.exitorder[x.k]),0)/1e9;j.P_now=Vrem/(Vrem+meas+Math.min(1,ratio)*Brem);
- if(ratio<0.5&&(j.ext||0)<3){for(const x of rem)x.due=now+(x.due-now)*1.5;j.ext=(j.ext||0)+1;j.win=el+(j.win-el)*1.5}save()}
+ if(ratio<0.5&&(j.ext||0)<3){const nw=el+(j.win-el)*1.5;if(nw<=(j.capH??Infinity)+1e-9){for(const x of rem)x.due=now+(x.due-now)*1.5;j.ext=(j.ext||0)+1;j.win=nw}else j.capHeld=true}save()}
 async function worker(){for(;;){await sleep(2000);if(BUSY)continue;if(fs.existsSync(PAUSE))continue;for(const j of S.jobs)try{await replan(j)}catch(e){}
  const now=Date.now();let pick=null;
  for(const j of S.jobs){if(j.status==='done'||j.status==='error')continue;const st=j.steps.find(x=>!x.done);if(st&&st.awaitSig)continue;if(st&&st.due<=now&&(!pick||st.due<pick.st.due))pick={j,st}}
@@ -156,7 +156,7 @@ if(u.pathname==='/api/quote'){const X=Math.round(+u.searchParams.get('sol')*1e9)
    if(toSid){steps.push({type:'send',a:String(X),to:toSid,due:now});j=mkjob('pay',steps,{recipient:toSid,internal:true})}
    else{pq.g.forEach((x,k)=>steps.push({type:'split',k,g:String(x),due:now}));
     pq.g.forEach((x,k)=>steps.push({type:'exit',k,due:now+Math.round(pq.times_h[k]*3600e3)+12000+pq.N*9000,rel:Math.floor(Math.random()*3)}));
-    j=mkjob('pay',steps,{recipient:rc,win:pq.L,newkey,t0:now,P0:pq.P,P_now:pq.P,status_color:pq.status,mode:pq.mode,V:pq.V||X/1e9,ext:0,prof:pq.prof||null,exitorder:pq.g})}
+    j=mkjob('pay',steps,{recipient:rc,win:pq.L,newkey,t0:now,P0:pq.P,P_now:pq.P,status_color:pq.status,mode:pq.mode,V:pq.V||X/1e9,ext:0,capH:(Number(b.wait)>0?Number(b.wait):Infinity),prof:pq.prof||null,exitorder:pq.g})}
    j.created=Date.now();if(wal){j.steps[0].awaitSig=true;j.steps[0].wallet=wal;j.wallet=wal}save();
    return json(res,200,{ok:true,job:j.id,recipient:rc||toSid,new_address:!!newkey})}
   if(u.pathname==='/api/key'){const pj=S.jobs.filter(j=>j.sid===sid&&j.kind==='pay'&&j.newkey).slice(-1)[0];return json(res,200,pj?{address:pj.recipient,secret_key_json:pj.newkey,note:'devnet test key'}:{error:'none'})}
