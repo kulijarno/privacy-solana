@@ -20,6 +20,8 @@ pub const MEMO_LEN: usize = 160; // fixed-size encrypted note for the recipient
 // frame stack SBPF v1 (4KB) tidak overflow oleh array state Pool.
 pub const TREE_HEIGHT: usize = 16;
 pub const ROOT_HISTORY_LEN: usize = 16;
+/// Only the newest ROOT_ACCEPT roots are accepted (race tolerance for concurrent txs). A proof against an older root would reveal that the spent note is older than that root and shrink the anonymity set (W2).
+pub const ROOT_ACCEPT: usize = 4;
 
 // ---------- Hash helper ----------
 
@@ -73,7 +75,7 @@ impl Pool {
     }
 
     pub fn contains_root(&self, root: &[u8; 32]) -> bool {
-        self.roots.iter().any(|r| r == root)
+        (0..ROOT_ACCEPT).any(|k| &self.roots[(self.roots_head as usize + ROOT_HISTORY_LEN - 1 - k) % ROOT_HISTORY_LEN] == root)
     }
 
     fn push_root(&mut self, root: [u8; 32]) {
