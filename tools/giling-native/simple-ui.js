@@ -43,11 +43,20 @@ const cfx=$('cf');if(cfx&&cfx.parentElement){const lb=cfx.parentElement;line.aft
 setInterval(paintLine,1000);setTimeout(paintLine,300);
 // ---- auto-add funds from the connected wallet, then send ----
 let busy=false;
-btn.addEventListener('click',async function(e){if(busy)return;const pv=(($('psPreview')||{}).innerText||'');const m=pv.match(/You pay about ([0-9.]+) SOL/i);const bm=(($('gpBal')||{}).textContent||'').match(/([0-9.]+) SOL/);
+window.addEventListener('click',async function(e){if(busy||!(e.target===btn||btn.contains(e.target)))return;const pv=(($('psPreview')||{}).innerText||'');let m=pv.match(/You pay about ([0-9.]+) SOL/i);const m2=pv.match(/From your pool balance: ([0-9.]+) SOL plus a ([0-9.]+) SOL fee/i);if(!m&&m2)m=[0,(+m2[1]+ +m2[2]).toFixed(4)];const bm=(($('gpBal')||{}).textContent||'').match(/([0-9.]+) SOL/);
  if(!m||!bm)return;const need=+m[1],bal=+bm[1];if(bal+1e-6>=need)return;
  e.stopImmediatePropagation();e.preventDefault();busy=true;
- try{const add=Math.max(0.01,Math.ceil((need-bal+0.002)*1000)/1000);$('gpAddAmt').value=add;$('gpAdd').click();
+ try{const add=Math.max(0.01,Math.ceil((need+0.004)*1000)/1000);$('gpAddAmt').value=add;$('gpAdd').click();
   const t0=Date.now();while(Date.now()-t0<150000){await new Promise(r=>setTimeout(r,1500));const b2=+((($('gpBal')||{}).textContent||'').match(/([0-9.]+) SOL/)||[0,0])[1];if(b2+1e-6>=need)break}
   const b3=+((($('gpBal')||{}).textContent||'').match(/([0-9.]+) SOL/)||[0,0])[1];busy=false;if(b3+1e-6>=need)btn.click()}finally{busy=false}},true);
+
+// ---- in-pool path: recipient type drives one plain line under the light ----
+const tip=document.createElement('div');tip.id='spTip';tip.style.cssText='font-size:12px;color:#bdbdbd;line-height:1.5;margin:-4px 0 10px';line.after(tip);
+const isPriv=v=>/^gp1\.[0-9a-f]{1,64}\.[0-9a-f]{64}$/.test(v)||/^[a-z0-9]{8}$/.test(v);
+function paintTip(){const v=rec.value.trim();const a=+amt.value||0;
+ if(isPriv(v)){tip.textContent='Dibayar di dalam pool: tidak ada keluaran publik, jumlah dan penerima tidak terlihat di chain. Pengirim dan setoran awal tetap publik.';return}
+ const pv=(($('psPreview')||{}).innerText||'');const red=/Guess probability (?:is )?(\d+(?:\.\d+)?)%/.exec(pv);
+ if(v&&red&&+red[1]>10)tip.textContent='Untuk jumlah besar: minta penerima membuat Private address (tab Receive). Pembayaran ke alamat itu tetap di dalam pool, tanpa keluaran publik.';else tip.textContent=''}
+setInterval(paintTip,1000);
 window.__simple={paintLine};
 })();
