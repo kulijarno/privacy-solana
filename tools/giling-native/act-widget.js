@@ -99,7 +99,7 @@ let cur=null,lastMsg=0,es=null,fb=null,lastKey='';
 const sidv=()=>{try{return localStorage.gsid||''}catch(e){return ''}};
 const payer=()=>{try{const k=window.phantom&&window.phantom.solana&&window.phantom.solana.publicKey;return k?String(k.toBase58?k.toBase58():k):''}catch(e){return ''}};
 const q=()=>'sid='+encodeURIComponent(sidv())+(payer()?'&payer='+encodeURIComponent(payer()):'');
-function paintLive(d){cur=d;lastMsg=Date.now();const w=d.windows,g=d.guess,k=d.waiting;
+function paintLive(d){cur=d;window.__poolCur=d;window.__poolAt=Date.now();lastMsg=Date.now();const w=d.windows,g=d.guess,k=d.waiting;
  $('apAct').textContent=w.h1.actors;$('apA15').textContent=w.m15.actors;$('apA1').textContent=w.h1.actors;$('apA24').textContent=w.h24.actors;$('apIndY').textContent=w.h1.independent_of_you;
  $('apW').textContent=k.users;$('apWS').textContent=(k.users===1?'person':'people')+' with queued sends';$('apWP').textContent=k.parts+' queued payment'+(k.parts===1?'':'s')+' in total, '+k.independent_users+' not yours. Timing only, no recipients or amounts.';
  const pc=Math.round(g.P*1000)/10;const cls=g.P<=0.01?'green':g.P<=0.1?'amber':'';const gp=$('apGpLive');gp.className='ap-gp '+cls;
