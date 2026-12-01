@@ -26,7 +26,8 @@ async function once(){
     cache[s.signature]=rec;if(++fetched%25===0)fs.writeFileSync(CF,JSON.stringify(cache));await sl(250)}
   fs.writeFileSync(CF,JSON.stringify(cache));
   const recs=okSigs.map(s=>cache[s.signature]).filter(r=>r&&r.idx!==null).map(r=>({...r,root:BigInt(r.root),nf0:BigInt(r.nf0),nf1:BigInt(r.nf1),oc0:BigInt(r.oc0),oc1:BigInt(r.oc1),pubIn:BigInt(r.pubIn),pubOut:BigInt(r.pubOut),poolPre:BigInt(r.poolPre),poolPost:BigInt(r.poolPost),recipientDelta:r.recipientDelta===null?null:BigInt(r.recipientDelta)}));
-  const rent=BigInt(await retry(()=>conn.getMinimumBalanceForRentExemption(8+1050)));
+  const PLEN=(await retry(()=>conn.getAccountInfo(L.POOL))).data.length;
+  const rent=BigInt(await retry(()=>conn.getMinimumBalanceForRentExemption(PLEN)));
   const poolNow=BigInt(await retry(()=>conn.getBalance(L.POOL)));
   const res=checkInvariants(recs,{rent,poolNow,fee:L.FEE,rootAccept:4,H:L.H,zeros:L.zeros,depth:L.DEPTH});
   console.log(new Date().toISOString(),'txs checked',res.txs,'deposits',res.sumIn,'exits',res.sumOut,'fees',res.sumFee,'pool now',poolNow,'ledger',res.expect,'violations',res.violations.length);

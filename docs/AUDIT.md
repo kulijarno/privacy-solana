@@ -49,3 +49,5 @@ Limits: this only tests these known classes against this program version. It is 
 - tools/giling-native/invariants-core.mjs (+ invariants.test.mjs, 8 unit tests pass): pool lamports = deposits - withdrawals - fees; each nullifier spent once; root in history; fee matches declared; withdraw <= note.
 - invariants-live.mjs runs the same checks over devnet history as a monitor. It detects, it does not prevent.
 - Rolling outflow cap: relay refuses to send when exits in the last hour would exceed 1 SOL (env GILING_OUT_CAP_SOL). Relay-side only: the on-chain program has no cap, so someone bypassing our relay is not limited. Tested with captest.mjs (3 SOL refused, 429).
+
+Live monitor run (devnet, 136 program txs): 0 violations. Pool balance 1,093,331,150 lamports equals deposits 1,784,000,000 - exits 287,000,000 - fees 408,000,000 + rent-exempt reserve (4,331,150, from the real 1554-byte account). A first run flagged a 1,277,200 lamport gap; it was my wrong rent size in the checker, fixed, not a pool fault.
