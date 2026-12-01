@@ -18,6 +18,7 @@ async function syncNotes0(){await ensure();const m=(await (await fetch('/api/mem
   const c=G.commit({amt:BigInt(o.amt),pk:BigInt(W.pk),blind:BigInt(o.blind)});const lv=await leaves();if(lv[idx]!==c)continue;W.notes.push({amt:o.amt,blind:o.blind,idx});added++}
  const live=W.notes.filter(n=>!n.spent);if(live.length){const nfs=live.map(n=>String(G.H(BigInt(W.sk),BigInt(n.blind),n.idx)));const sp=(await post('/api/nfspent',{nfs})).spent||{};live.forEach((n,i)=>{if(sp[nfs[i]])n.spent=true})}
  save();ui();return added}
+async function isSpent(n){const nf=String(G.H(BigInt(W.sk),BigInt(n.blind),n.idx));const sp=(await post('/api/nfspent',{nfs:[nf]})).spent||{};return !!sp[nf]}
 async function findIdx(commit){for(let a=0;a<20;a++){const lv=await leaves();const i=lv.findIndex(x=>x===commit);if(i>=0)return i;await sleep(2000)}throw new Error('output not seen on chain yet')}
 async function relayTx({ins,outs,pubOut=0n,rcp,memo=''}){const lv=await leaves();const dum=rcp||W3.Keypair.generate().publicKey;
  const t=await G.transact(BASE,{leaves:lv,ins,outs,pubOut,rhBytes:dum.toBytes()});
@@ -45,17 +46,17 @@ async function startGrains(addr,q){await ensure();const g=q.g;const need=BigInt(
  W.job={recipient:addr,cur:{idx:src.idx,blind:src.blind},steps:g.map((x,k)=>({type:'split',k,g:String(x)})).concat(g.map((x,k)=>({type:'exit',k,due:now+Math.round(q.times_h[k]*3600e3)+10000*g.length})))};save();runJob()}
 async function runJob(){if(!W||!W.job||busy)return;busy=true;try{const J=W.job;for(;;){const st=J.steps.find(s=>!s.done);if(!st){const done=J.steps.filter(s=>s.type==='exit').length;say('Done. '+done+' of '+done+' parts delivered to '+J.recipient);W.job=null;save();ui();return}
   const nd=J.steps.filter(s=>s.type==='exit');const dn=nd.filter(s=>s.done).length;
-  if(st.type==='split'){say('Preparing part '+(st.k+1)+' of '+nd.length+' (proof in your browser)...');const cur=W.notes.find(n=>n.idx===J.cur.idx&&n.blind===J.cur.blind);const gN=selfNote(BigInt(st.g)),ch=selfNote(BigInt(cur.amt)-BigInt(st.g)-F);
-   await relayTx({ins:[mine(cur)],outs:[gN,ch]});cur.spent=true;const gi=await findIdx(G.commit(gN));W.notes.push({amt:String(gN.amt),blind:String(gN.blind),idx:gi,lock:'job'});st.grain={idx:gi,blind:String(gN.blind)};
+  if(st.type==='split'){say('Preparing part '+(st.k+1)+' of '+nd.length+' (proof in your browser)...');const cur=W.notes.find(n=>n.idx===J.cur.idx&&n.blind===J.cur.blind);if(!st.plan){const a=selfNote(BigInt(st.g)),b=selfNote(BigInt(cur.amt)-BigInt(st.g)-F);st.plan={g:String(a.blind),c:String(b.blind)};save()}const gN={amt:BigInt(st.g),pk:BigInt(W.pk),blind:BigInt(st.plan.g)},ch={amt:BigInt(cur.amt)-BigInt(st.g)-F,pk:BigInt(W.pk),blind:BigInt(st.plan.c)};
+   if(!(await isSpent(cur)))await relayTx({ins:[mine(cur)],outs:[gN,ch]});cur.spent=true;const gi=await findIdx(G.commit(gN));W.notes.push({amt:String(gN.amt),blind:String(gN.blind),idx:gi,lock:'job'});st.grain={idx:gi,blind:String(gN.blind)};
    const ci=await findIdx(G.commit(ch));W.notes.push({amt:String(ch.amt),blind:String(ch.blind),idx:ci,lock:'job'});J.cur={idx:ci,blind:String(ch.blind)};st.done=true;save();continue}
   const wait=st.due-Date.now();if(wait>0){const sp=J.steps.find(s=>s.type==='split'&&s.k===st.k);say('Sending... '+dn+' of '+nd.length+' delivered (next in ~'+Math.max(1,Math.round(wait/60000))+' min). Keep this tab open.');busy=false;setTimeout(runJob,Math.min(wait,15000));return}
   const sp=J.steps.find(s=>s.type==='split'&&s.k===st.k);const gn=W.notes.find(n=>n.idx===sp.grain.idx&&n.blind===sp.grain.blind);const dst=new W3.PublicKey(J.recipient);
-  say('Sending part '+(st.k+1)+' of '+nd.length+' (proof in your browser)...');const r=await relayTx({ins:[mine(gn)],outs:[selfNote(0),selfNote(0)],pubOut:BigInt(gn.amt)-F,rcp:dst});gn.spent=true;st.done=true;st.sig=r.sig;save();ui()}
+  say('Sending part '+(st.k+1)+' of '+nd.length+' (proof in your browser)...');let r={};if(await isSpent(gn)){r={sig:'recovered after restart'}}else r=await relayTx({ins:[mine(gn)],outs:[selfNote(0),selfNote(0)],pubOut:BigInt(gn.amt)-F,rcp:dst});gn.spent=true;st.done=true;st.sig=r.sig;save();ui()}
  }catch(e){say('Stopped: '+e.message+'. It will retry when you reload this tab.');}finally{busy=false}}
 // ---- wiring ----
 document.addEventListener('click',async ev=>{const t=ev.target.closest&&ev.target.closest('#btnPrivateSend');if(!t)return;ev.stopImmediatePropagation();ev.preventDefault();
  try{await ensure();if(W.job)return say('A withdrawal is already in progress.');const X=BigInt(Math.round(+$('psAmount').value*1e9));const to=$('psRecipient').value.trim();if(X<=0n)return say('Enter an amount.');
-  if(/^gp1\./.test(to)){await lock(()=>sendInPool(to,X));return}
+  if(/^gp1\./.test(to)){if(!/^gp1\.[0-9a-f]{1,64}\.[0-9a-f]{64}$/.test(to))return say('That receive code is not valid. Ask the recipient to copy it again.');await lock(()=>sendInPool(to,X));return}
   if(!to)return say('Paste a receive code (in-pool) or a Solana address.');try{new W3.PublicKey(to)}catch(e){return say('That is not a valid address or receive code.')}
   const q=await (await fetch('/api/quote?sol='+(+$('psAmount').value)+'&wait='+(+$('wait').value||0)+'&wallet=1')).json();if(!q.ok||!q.g)return say(q.msg||'Cannot plan this amount.');
   if(q.status!=='green'&&!$('cf').checked)return alert('Please tick the confirmation: you are sending with the guess probability shown.');
@@ -64,5 +65,7 @@ $('rxNew').onclick=async()=>{if(W&&(W.notes||[]).some(n=>!n.spent)&&!confirm('Re
 $('rxScan').onclick=async()=>{const n=await syncNotes();$('rxMsg').textContent='Scan done. '+n+' new payment(s).'};
 $('rxBackup').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(W));$('rxMsg').textContent='Wallet copied to clipboard. Keep it secret.'}catch(e){$('rxMsg').textContent=JSON.stringify(W)}};
 $('gpAdd').onclick=async()=>{try{await lock(()=>deposit(BigInt(Math.round(+$('gpAddAmt').value*1e9))))}catch(e){say('Failed: '+e.message);busy=false}};
-ensure().then(()=>{syncNotes().catch(()=>{});runJob()});window.__gp={get W(){return W},syncNotes,deposit,sendInPool,runJob};
+ensure().then(()=>{syncNotes().catch(()=>{});runJob()});$('rxBackup').insertAdjacentHTML('afterend','<button id="rxRestore" type="button" style="font-size:14px;margin-left:6px">Restore wallet</button>');
+$('rxRestore').onclick=async()=>{const t=($('rxRestoreText')&&$('rxRestoreText').value)||prompt('Paste the wallet backup');if(!t)return;try{const w=JSON.parse(t);if(!w.sk||!w.pk||!Array.isArray(w.notes))throw new Error('not a wallet backup');if(W&&(W.notes||[]).some(n=>!n.spent)&&!confirm('Replace the current wallet?'))return;W=w;save();await syncNotes();ui();$('rxMsg').textContent='Wallet restored.'}catch(e){$('rxMsg').textContent='Restore failed: '+e.message}};
+window.__gp={get W(){return W},get G(){return G},post,leaves,relayTx,syncNotes,deposit,sendInPool,runJob};
 })();
