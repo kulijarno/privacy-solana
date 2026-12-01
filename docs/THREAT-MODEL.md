@@ -44,3 +44,12 @@ Mainnet use, real funds, legal or compliance questions, and any claim that a cha
 ## 4. How to read results in this repo
 
 Every number in the docs should come from a measured run, with the tx or command that produced it. Simulated parts are labeled as simulated. If a statement here conflicts with code, the code and the measurement win and the statement is a bug in the docs.
+
+## Who holds power (governance)
+
+- Upgrade authority: program 6dkhSc98ubQ3L4qeFsbY3jYrxZk82ZBsYHj4ZRezQi17 is upgradeable by ONE key, 6FW9hSuAP3eKAGXLJX1MvFEa3QNQNreKsgaVYJ4Er5UU (read from programdata DPvLt3F8WywQPGLjo9h6fnZihehoBT5BxbW2HSoX52yQ on devnet). Whoever holds it can replace the program logic. No multisig, no timelock.
+- Relayer: 3 rotating relayer keys, funded by our own root wallets. The relayer sees the proof, the recipient and the timing, and can refuse or delay a send. It cannot change amount, fee or recipient (proof binding, see AUDIT.md backtests). Its funding chain is public.
+- Prover: runs in the user's browser; the proving key is shipped from zk/giling2.pk. The server never sees note secrets.
+- Trusted setup: single-party, test only. Whoever ran it could have kept the toxic waste and forge proofs. Not acceptable for real money.
+- Outflow cap: relay-side 1 SOL/hour. Not enforced on-chain.
+- Invariant checker: a monitor that detects violations after the fact. It does not stop them.

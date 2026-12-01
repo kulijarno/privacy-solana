@@ -20,3 +20,32 @@ This is a self-review, not a third-party audit. Each row says what was checked a
 
 ## Verdict
 Works on devnet as a test pool. Not "private, encrypted" yet: no encryption at rest, the demo server sees note secrets, setup is single-party, and the anonymity set is tiny. Nothing here is untraceable.
+
+## Backtests of known bug classes (devnet, simulation only)
+
+Script: tools/giling-native/backtest.mjs. Raw result: docs/backtest-result.json.
+Method: build one valid deposit proof, then mutate it and run `simulateTransaction` against the live devnet program. Nothing is sent, no funds move. Result: 11/11 behaved as expected (control accepted, every mutation rejected).
+
+| Class | Mutation | Program answer |
+|---|---|---|
+| control | valid deposit proof | accepted |
+| Groth16 public-input binding | public_in +1 | ProofVerificationFailed |
+| Groth16 public-input binding | public_out = 1 | ProofVerificationFailed |
+| Groth16 public-input binding | output commitment swapped | ProofVerificationFailed |
+| Groth16 public-input binding | nullifier swapped | ProofVerificationFailed |
+| Relayer tampering | recipient hash altered | RecipientMismatch |
+| Relayer tampering | different recipient account, same proof | RecipientMismatch |
+| Stale root | random unknown root | StaleRoot |
+| Stale root | root from 12 leaves ago (accept window is 4 roots) | StaleRoot |
+| Double spend | nullifiers of an already confirmed tx | rejected: nullifier account already in use |
+| Double spend | same nullifier twice in one tx | rejected: nullifier account already in use |
+
+Relayer fee tampering: the fee (3,000,000 lamports) is a program constant bound into the proof as a public input. Changing public_in/public_out, which is what shifting the fee would do, fails verification (rows 2-3 of the binding class). The relayer cannot take a bigger fee than the program constant.
+
+Limits: this only tests these known classes against this program version. It is not an audit, not a fuzz run, and says nothing about circuit under-constraint bugs or the single-party setup.
+
+## Invariant checker and outflow cap
+
+- tools/giling-native/invariants-core.mjs (+ invariants.test.mjs, 8 unit tests pass): pool lamports = deposits - withdrawals - fees; each nullifier spent once; root in history; fee matches declared; withdraw <= note.
+- invariants-live.mjs runs the same checks over devnet history as a monitor. It detects, it does not prevent.
+- Rolling outflow cap: relay refuses to send when exits in the last hour would exceed 1 SOL (env GILING_OUT_CAP_SOL). Relay-side only: the on-chain program has no cap, so someone bypassing our relay is not limited. Tested with captest.mjs (3 SOL refused, 429).

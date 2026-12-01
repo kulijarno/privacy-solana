@@ -1,0 +1,72 @@
+{
+ "at": "2026-12-01T17:41:06.893Z",
+ "program": "6dkhSc98ubQ3L4qeFsbY3jYrxZk82ZBsYHj4ZRezQi17",
+ "out": [
+  {
+   "name": "0 baseline: valid deposit proof",
+   "cls": "control",
+   "result": "accepted (simulation ok)",
+   "pass": true
+  },
+  {
+   "name": "1 Groth16 public-input binding: public_in +1",
+   "cls": "binding",
+   "result": "ProofVerificationFailed",
+   "pass": true
+  },
+  {
+   "name": "2 binding: public_out = 1 (value out of nothing)",
+   "cls": "binding",
+   "result": "ProofVerificationFailed",
+   "pass": true
+  },
+  {
+   "name": "3 binding: output commitment oc0 swapped",
+   "cls": "binding",
+   "result": "ProofVerificationFailed",
+   "pass": true
+  },
+  {
+   "name": "4 binding: nullifier nf0 swapped",
+   "cls": "binding",
+   "result": "ProofVerificationFailed",
+   "pass": true
+  },
+  {
+   "name": "5 binding: recipient hash altered (relayer redirects payout)",
+   "cls": "binding",
+   "result": "RecipientMismatch",
+   "pass": true
+  },
+  {
+   "name": "6 binding: other recipient account, same proof",
+   "cls": "binding",
+   "result": "RecipientMismatch",
+   "pass": true
+  },
+  {
+   "name": "7 unknown root (random)",
+   "cls": "stale root",
+   "result": "StaleRoot",
+   "pass": true
+  },
+  {
+   "name": "8 stale root: root from 12 leaves ago",
+   "cls": "stale root",
+   "result": "StaleRoot",
+   "pass": true
+  },
+  {
+   "name": "9 nullifier double spend: reuse nullifiers of a past tx",
+   "cls": "double spend",
+   "result": "error {\"InstructionError\":[1,{\"Custom\":0}]} | Allocate: account Address { address: BMiS6Qo87HCT2G7A5Tv776e91cAHdyXh8PPCBLAd8hv9, base: N",
+   "pass": true
+  },
+  {
+   "name": "10 same nullifier twice in one tx (nf1 = nf0)",
+   "cls": "double spend",
+   "result": "error {\"InstructionError\":[1,{\"Custom\":0}]} | Allocate: account Address { address: 21A2PggZCDCsttq4V6QxxQ5ZtxE1muGEPHAu2q7CyoCe, base: N",
+   "pass": true
+  }
+ ]
+}
