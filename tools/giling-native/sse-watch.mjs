@@ -1,0 +1,3 @@
+const r=await fetch('http://localhost:3778/api/pool-live?sid=watcher01',{headers:{cookie:'demo=REDACTED-DEMO-CODE'}});
+const dec=new TextDecoder();let buf='',last='';const end=Date.now()+100000;
+for await(const ch of r.body){buf+=dec.decode(ch);let i;while((i=buf.indexOf('\n\n'))>=0){const m=buf.slice(0,i);buf=buf.slice(i+2);if(!m.startsWith('data: '))continue;const d=JSON.parse(m.slice(6));const k=JSON.stringify([d.windows.m15.deposit_exit_txs,d.windows.h1.deposit_exit_txs,d.windows.h24.deposit_exit_txs,d.windows.h24.actors,d.windows.h1.actors]);if(k!==last){last=k;console.log(new Date().toISOString(),'seq',d.seq,'txs 15m/1h/24h',k,'logEventAge',d.feed.last_log_event_age_s)}}if(Date.now()>end)process.exit(0)}

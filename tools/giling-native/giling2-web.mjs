@@ -30,6 +30,7 @@ function quote(X){let g=plan(X);for(let i=0;i<8;i++){const ng=plan(X+g.length*Nu
 function quoteInt(X){return {n:1,net:X,D:X+2*Number(F),fees:2*Number(F),internal:true}}
 const isCode=(x)=>/^[a-z0-9]{8}$/.test(x)&&!!S.sess[x];
 import * as G from './giling-planner.mjs';
+import {poolActivity} from './pool-activity.mjs';
 // ---- independent-flow scanner (public pool txs, last 7 days) ----
 const SCF='giling2-scan-cache.json';let SCAN={};try{SCAN=JSON.parse(fs.readFileSync(SCF))}catch(e){}
 let SCAN_TOTAL=0,SENDER_ROOT='6FW9';
@@ -38,7 +39,8 @@ function loadKnown(){const lab=i=>i%3===0?'6FW9':'6chm';
  try{const s=JSON.parse(fs.readFileSync('giling-adv4-state.json'));for(const a of s.actors)for(const k of [a.kp,a.rel,a.m1,a.m2,a.rc])KNOWN.set(pk(k).toBase58(),'6FW9')}catch(e){}
  try{const s=JSON.parse(fs.readFileSync('giling-adv5-state.json'));for(const a of s.actors)for(const k of [a.kp,a.m1,a.m2,a.rc])KNOWN.set(pk(k).toBase58(),lab(a.i));s.rels.forEach(r=>{KNOWN.set(pk(r.kp).toBase58(),lab(r.root));KNOWN.set(pk(r.mid).toBase58(),lab(r.root))})}catch(e){}
  try{for(const r of S.rels)KNOWN.set(pk(r).toBase58(),'6FW9')}catch(e){}
- KNOWN.set(funder.publicKey.toBase58(),'6FW9')}
+ KNOWN.set(funder.publicKey.toBase58(),'6FW9');
+ for(const f of ['giling-root2.json','giling-root3.json','devnet-wallet.json'])try{KNOWN.set(Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(f)))).publicKey.toBase58(),'6FW9')}catch(e){}}
 loadKnown();
 const CL={};
 const TQ=new Set();let TQR=false;
@@ -46,10 +48,10 @@ function rootOf(addr){if(KNOWN.has(addr))return KNOWN.get(addr);if(CL[addr])retu
 async function traceRoot(addr){if(KNOWN.has(addr))return KNOWN.get(addr);if(CL[addr])return CL[addr];
  let cur=addr;for(let h=0;h<3;h++){try{const sg=await R(()=>conn.getSignaturesForAddress(new PublicKey(cur),{limit:1000}));if(!sg.length)break;const t=await R(()=>conn.getTransaction(sg[sg.length-1].signature,{maxSupportedTransactionVersion:0}));const fp=t.transaction.message.staticAccountKeys[0].toBase58();if(fp===cur)break;cur=fp;if(KNOWN.has(cur)){CL[addr]=KNOWN.get(cur);return CL[addr]}}catch(e){break}}
  CL[addr]='ext:'+cur;return CL[addr]}
-async function scanLoop(){for(;;){try{const sg=await R(()=>conn.getSignaturesForAddress(L.POOL,{limit:1000}));const now=Date.now()/1000;const rec=sg.filter(s=>!s.err&&s.blockTime&&now-s.blockTime<7*86400);SCAN_TOTAL=rec.length;let n=0;
+async function scanLoop(){for(;;){try{const sg=await R(()=>conn.getSignaturesForAddress(L.POOL,{limit:1000}));const now=Date.now()/1000;const rec=sg.filter(s=>!s.err&&s.blockTime&&now-s.blockTime<7*86400);SCAN_TOTAL=rec.length;FEED.reconAt=Date.now();let n=0;
  for(const s of rec){if(SCAN[s.signature])continue;try{const t=await conn.getTransaction(s.signature,{maxSupportedTransactionVersion:0});if(!t)continue;const m=t.transaction.message;const keys=m.staticAccountKeys;const ix=m.compiledInstructions.find(i=>keys[i.programIdIndex].equals(L.PID));let pin=0,pout=0;if(ix){const d=Buffer.from(ix.data);pin=Number(d.readBigUInt64LE(168));pout=Number(d.readBigUInt64LE(176))}
   SCAN[s.signature]={t:s.blockTime,payer:keys[0].toBase58(),pin,pout};if(++n%25===0)fs.writeFileSync(SCF,JSON.stringify(SCAN))}catch(e){}await sleep(350)}
- fs.writeFileSync(SCF,JSON.stringify(SCAN))}catch(e){}await sleep(60000)}}
+ fs.writeFileSync(SCF,JSON.stringify(SCAN))}catch(e){}await sleep(10000)}}
 const scanStat=()=>({read:Object.values(SCAN).filter(x=>Date.now()/1000-x.t<7*86400).length,total:SCAN_TOTAL});
 
 // ---- Solana-wide activity (public sources, no keys, cached 45 s, failover + backoff) ----
@@ -145,10 +147,24 @@ async function memoScan(){const {evs}=await L.syncTree(conn);const out=[];
 const json=(res,c,o)=>{res.writeHead(c,{'content-type':'application/json'});res.end(JSON.stringify(o))};
 const body=(req)=>new Promise(r=>{let b='';req.on('data',d=>b+=d);req.on('end',()=>{try{r(JSON.parse(b||'{}'))}catch(e){r({})}})});
 const PAGE=fs.readFileSync('giling2-web.html','utf8');
+
+// ---- live pool feed: chain log subscription + reconcile + pending-job state, pushed over SSE ----
+const FEED={reconAt:0,wsAt:0,subAt:0};const LIVE=new Set();let SEQ=0,LASTH='';
+async function ingest(sig){if(SCAN[sig])return;for(let a=0;a<8;a++){try{const t=await conn.getTransaction(sig,{maxSupportedTransactionVersion:0});if(t){const keys=t.transaction.message.staticAccountKeys;const ix=t.transaction.message.compiledInstructions.find(i=>keys[i.programIdIndex].equals(L.PID));let pin=0,pout=0;if(ix){const d=Buffer.from(ix.data);if(d.length>184){pin=Number(d.readBigUInt64LE(168));pout=Number(d.readBigUInt64LE(176))}}SCAN[sig]={t:t.blockTime||Math.floor(Date.now()/1000),payer:keys[0].toBase58(),pin,pout};pushAll();return}}catch(e){}await sleep(800)}}
+try{conn.onLogs(L.POOL,(l)=>{FEED.wsAt=Date.now();if(!l.err)ingest(l.signature).catch(()=>{});pushAll()},'confirmed');FEED.subAt=Date.now()}catch(e){}
+function snap(sid,payer){let ownPayer=null;try{if(payer)ownPayer=new PublicKey(String(payer)).toBase58()}catch(e){}
+ const a=poolActivity({scan:Object.values(SCAN),jobs:S.jobs,now:Date.now()/1000,resolve:(x)=>rootOf(x),ownPayer,ownSid:sid||null});
+ return Object.assign(a,{ts:Date.now(),seq:++SEQ,feed:{chain_reconcile_age_s:FEED.reconAt?Math.round((Date.now()-FEED.reconAt)/1000):null,log_subscription:!!FEED.subAt,last_log_event_age_s:FEED.wsAt?Math.round((Date.now()-FEED.wsAt)/1000):null},
+  scope:'Counts only. Our own test wallets count as one actor. Recipients and amounts are never included.'})}
+function pushAll(){for(const c of LIVE){try{const d=snap(c.sid,c.payer);c.res.write('data: '+JSON.stringify(d)+'\n\n');c.last=Date.now()}catch(e){LIVE.delete(c)}}}
+setInterval(()=>{if(!LIVE.size)return;const h=JSON.stringify([S.jobs.map(j=>[j.sid,j.status,j.steps.filter(x=>!x.done).length]),Object.keys(SCAN).length]);const now=Date.now();if(h!==LASTH){LASTH=h;pushAll()}else for(const c of LIVE)if(now-c.last>=2000){try{c.res.write('data: '+JSON.stringify(snap(c.sid,c.payer))+'\n\n');c.last=now}catch(e){LIVE.delete(c)}}},1000);
 const srv=http.createServer(async(req,res)=>{try{const u=new URL(req.url,'http://x');const ck=req.headers.cookie||'';
  if(u.searchParams.get('code')===CODE)res.setHeader('Set-Cookie',`demo=${CODE}; Path=/; HttpOnly; SameSite=Lax`);else if(!ck.split(';').some(c=>c.trim()==='demo='+CODE)){res.writeHead(403);return res.end('access code required')}
  if(u.pathname.startsWith('/vendor/')){const f='.'+u.pathname.replace(/\.\.+/g,'');try{const d=fs.readFileSync(f);res.writeHead(200,{'content-type':'application/javascript'});return res.end(d)}catch(e){res.writeHead(404);return res.end('nf')}}
  if(u.pathname==='/api/bench')return json(res,200,benchCollect());
+
+ if(u.pathname==='/api/pool-activity'){const sid=String(u.searchParams.get('sid')||'').replace(/[^a-z0-9]/g,'').slice(0,32);return json(res,200,snap(sid,u.searchParams.get('payer')))}
+ if(u.pathname==='/api/pool-live'){const sid=String(u.searchParams.get('sid')||'').replace(/[^a-z0-9]/g,'').slice(0,32);res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache, no-transform','connection':'keep-alive','x-accel-buffering':'no'});const c={res,sid,payer:u.searchParams.get('payer'),last:Date.now()};LIVE.add(c);req.on('close',()=>LIVE.delete(c));res.write('retry: 2000\n\ndata: '+JSON.stringify(snap(c.sid,c.payer))+'\n\n');return}
  if(u.pathname==='/api/activity'){await profile();const t0=Date.now()/1000;const mine=(since)=>{const all=Object.values(SCAN).filter(x=>t0-x.t<since);return{deposits:all.filter(x=>x.pin>0).length,deposit_sol:all.filter(x=>x.pin>0).reduce((p,x)=>p+Number(x.pin),0)/1e9,exits:all.filter(x=>x.pout>0).length,exit_sol:all.filter(x=>x.pout>0).reduce((p,x)=>p+Number(x.pout),0)/1e9,inpool_txs:all.filter(x=>!(x.pin>0)&&!(x.pout>0)).length}};
   const ind24=(await indepExits(t0-86400)).length,ind7=(await indepExits(t0-7*86400)).length;let act;try{act=await getActivity()}catch(e){act={unavailable:true,error:String(e.message)}}
   return json(res,200,{ok:true,solana:act,pool:{network:'devnet',last_24h:mine(86400),last_7d:mine(7*86400),independent_exits_24h:ind24,independent_exits_7d:ind7}})}

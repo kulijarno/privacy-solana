@@ -1,0 +1,25 @@
+import {poolActivity} from './pool-activity.mjs';
+const now=1e9;let pass=0,fail=0;const ok=(n,c)=>{c?pass++:fail++;console.log(c?'PASS':'FAIL',n)};
+const map={A:'6FW9',B:'6chm',X1:'ext:1',X2:'ext:2',X3:'ext:3',ME:'ext:me'};
+const resolve=a=>map[a]||'pending';
+const dep=(p,ago)=>({t:now-ago,payer:p,pin:1e7,pout:0});
+let r=poolActivity({scan:[dep('A',60),dep('B',90)],jobs:[],now,resolve});
+ok('two of our wallets count as ONE actor',r.windows.m15.actors===1);
+ok('alone: independent of you = 0, guess 100%',r.windows.h1.independent_of_you===0&&r.guess.P===1);
+r=poolActivity({scan:[dep('A',60),dep('X1',100),dep('X2',2000),dep('X3',50000)],jobs:[],now,resolve});
+ok('windows 15m/1h/24h count distinct actors',r.windows.m15.actors===2&&r.windows.h1.actors===3&&r.windows.h24.actors===4);
+ok('independent of you excludes ours when no own wallet',r.windows.h1.independent_of_you===2);
+r=poolActivity({scan:[dep('ME',10),dep('X1',100),dep('X1',200),dep('X1',300)],jobs:[],now,resolve,ownPayer:'ME'});
+ok('same funder many txs = 1 actor, own wallet excluded',r.windows.m15.actors===2&&r.windows.m15.independent_of_you===1);
+r=poolActivity({scan:[dep('Q',10)],jobs:[],now,resolve});
+ok('unresolved funders are counted separately, not as actors',r.windows.m15.actors===0&&r.windows.m15.unresolved_txs===1);
+const many=Array.from({length:9},(_,i)=>{map['U'+i]='ext:u'+i;return dep('U'+i,100+i)});
+r=poolActivity({scan:many,jobs:[],now,resolve});
+ok('9 independent actors -> P=10%, 0 more for 10%, 90 more for 1%',r.guess.P===0.1&&r.guess.more_for_10pct===0&&r.guess.more_for_1pct===90);
+r=poolActivity({scan:many.slice(0,3),jobs:[],now,resolve});
+ok('3 independent -> need 6 more for 10%, 96 for 1%',r.guess.more_for_10pct===6&&r.guess.more_for_1pct===96&&r.guess.P===0.25);
+const jobs=[{sid:'s1',status:'running',steps:[{type:'exit',done:false},{type:'exit',done:false}]},{sid:'s2',status:'running',steps:[{type:'send',done:false}]},{sid:'s3',status:'done',steps:[{type:'exit',done:false}]},{sid:'s4',status:'running',steps:[{type:'exit',done:true}]}];
+r=poolActivity({scan:[],jobs,now,resolve,ownSid:'s1'});
+ok('waiting users=2 distinct sessions, 3 parts, independent of you=1',r.waiting.users===2&&r.waiting.parts===3&&r.waiting.independent_users===1);
+ok('output has no recipient/amount/payer fields',!/recipient|amount|payer|lamport|pin|pout/i.test(JSON.stringify(r)));
+console.log(pass+' passed, '+fail+' failed');process.exit(fail?1:0)
