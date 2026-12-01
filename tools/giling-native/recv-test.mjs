@@ -1,0 +1,12 @@
+import puppeteer from 'puppeteer-core';const sl=ms=>new Promise(r=>setTimeout(r,ms));
+const br=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',headless:'new',userDataDir:'/downloads/giling/regprof-R2',args:['--no-sandbox']});
+const pg=await br.newPage();await pg.setCacheEnabled(false);const errs=[];pg.on('pageerror',e=>errs.push(String(e)));
+await pg.setViewport({width:390,height:900,deviceScaleFactor:2});await pg.goto('http://127.0.0.1:3778/?code=REDACTED-DEMO-CODE',{waitUntil:'domcontentloaded'});await sl(5000);
+await pg.screenshot({path:'/downloads/rv-0-send.png'});
+await pg.click('#tabRecv');await sl(4000);
+const r=await pg.evaluate(()=>({addr:document.getElementById('rvAddr').value,len:document.getElementById('rvAddr').value.length,qr:!!document.querySelector('#rvQr svg'),sendHidden:document.getElementById('sendPanel').classList.contains('off-l'),on:document.getElementById('tabRecv').className,sw:document.documentElement.scrollWidth}));
+console.log(JSON.stringify(r));await pg.screenshot({path:'/downloads/rv-1-recv.png'});
+const qr=await pg.$('#rvQr');await qr.screenshot({path:'/downloads/rv-qr.png'});
+await pg.evaluate(()=>{navigator.clipboard.writeText=async v=>{window.__cp=v}});await pg.click('#rvCopy');await sl(300);console.log('copied matches',await pg.evaluate(()=>window.__cp===document.getElementById('rvAddr').value));
+await pg.click('#tabSend');await sl(700);console.log('back to send visible',await pg.evaluate(()=>!document.getElementById('sendPanel').classList.contains('off-l')&&document.getElementById('recvPanel').classList.contains('off-r')));
+console.log('errs',errs);await br.close();
