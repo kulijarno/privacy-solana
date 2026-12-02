@@ -1,0 +1,20 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Transparency - Private Send (Solana devnet)</title>
+<style>body{background:#0b0b0b;color:#e6e6e6;font:15px/1.55 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:20px}h1{font-size:20px}h2{font-size:16px;margin-top:28px;border-top:1px solid #222;padding-top:14px}
+.big{font-size:34px;font-weight:600}.row{display:flex;gap:24px;flex-wrap:wrap}.card{background:#121212;border:1px solid #222;padding:12px 16px;min-width:150px}.g{color:#6fcf97}.y{color:#f2c94c}.r{color:#eb5757}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid #222;padding:6px 8px;text-align:left;vertical-align:top}.mut{color:#9a9a9a;font-size:12px}li{margin:4px 0}a{color:#9ab}</style>
+<h1>Transparency</h1><div class=mut>Solana devnet test build. Numbers below are measured, not promised. Nothing here means "untraceable".</div>
+<h2>Right now (live)</h2><div class=row id=live><div class=card>loading...</div></div><div class=mut id=livenote></div>
+<h2>What we measured</h2><div id=res></div>
+<h2>What still leaks / limits</h2><ul id=lim></ul>
+<h2>Source</h2><div class=mut id=src></div>
+<script>
+const E=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+async function load(){const d=await (await fetch('/api/transparency')).json();const L=d.live,B=L.guess&&L.guess.B,P=B==null?null:1/(1+B);
+ const cls=B==null?'':B<3?'r':B<9?'y':'g',lab=B==null?'unknown':B<3?'weak (guess chance above 30%)':B<9?'medium (about 10-30%)':'strong (at most 10%)';
+ document.getElementById('live').innerHTML=`<div class=card><div class="big ${cls}">${B==null?'-':B}</div>independent people in the last hour</div><div class=card><div class="big ${cls}">${P==null?'-':(P*100).toFixed(1)+'%'}</div>adversary guess chance (1/(1+B))</div><div class=card><div class="big ${cls}">${lab.split(' ')[0]}</div>${E(lab)}</div>`;
+ document.getElementById('livenote').textContent='Updated '+new Date(L.ts).toLocaleTimeString()+'. Our own test wallets count as one person. Only counts are shown, never addresses or amounts. Solana-wide traffic is not counted as privacy.';
+ document.getElementById('res').innerHTML=d.results.sections.map(s=>`<h3 style="font-size:14px;margin:16px 0 6px">${E(s.title)}</h3><table>${s.rows.map(r=>`<tr><td>${E(r[0])}</td><td>${E(r[1])}</td></tr>`).join('')}</table><div class=mut>${E(s.note||'')}</div>`).join('')+`<div class=mut style="margin-top:10px">Measured at ${E(d.results.measured_at)}.</div>`;
+ document.getElementById('lim').innerHTML=d.results.limits.map(x=>`<li>${E(x)}</li>`).join('');
+ document.getElementById('src').innerHTML=`Program ${E(d.program)} on devnet. Code: <a href="${E(d.repo)}">${E(d.repo)}</a>`}
+load();setInterval(load,5000);
+</script>
