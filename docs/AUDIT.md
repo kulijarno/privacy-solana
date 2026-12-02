@@ -51,3 +51,16 @@ Limits: this only tests these known classes against this program version. It is 
 - Rolling outflow cap: relay refuses to send when exits in the last hour would exceed 1 SOL (env GILING_OUT_CAP_SOL). Relay-side only: the on-chain program has no cap, so someone bypassing our relay is not limited. Tested with captest.mjs (3 SOL refused, 429).
 
 Live monitor run (devnet, 136 program txs): 0 violations. Pool balance 1,093,331,150 lamports equals deposits 1,784,000,000 - exits 287,000,000 - fees 408,000,000 + rent-exempt reserve (4,331,150, from the real 1554-byte account). A first run flagged a 1,277,200 lamport gap; it was my wrong rent size in the checker, fixed, not a pool fault.
+
+## Attack re-run on the current build (2026-12-02, devnet, public chain data only)
+
+Scripts: tools/giling-native/adv6.mjs (fetch) and adv7.mjs (analysis). Raw: docs/adv7-result.json. Read 140 pool txs over 47.5 h: 32 deposits, 45 public exits, 63 in-pool sends.
+- Distinct depositor wallets: 3, all ours. There is no independent crowd in this data.
+- Amount attack: 20 of 45 exits have an amount equal to some deposit minus the 0.003 SOL fee (17 are 0.007 SOL pieces matching the 0.01 SOL test deposits, 3 are 0.017). Earlier run on an older build: 0 of 42. Small test amounts are matchable.
+- Timing attack: median 8 deposits in the hour before an exit (min 1). Guess chance counted per distinct depositor: mean 76%, every exit above 30%.
+- Intersection attack: 6 recipients with 2+ exits; after intersecting 24 h candidate depositor sets, 1, 1, 2, 2, 2, 2 depositors remain.
+- In-pool sends: 63, no amount or recipient on chain.
+Reading: with only our own traffic these attacks work well on public exits. That is the red case, and the traffic light shows red for the same reason. In-pool payments avoid the exit leg entirely, but sender and deposit stay public. No claim of untraceable.
+
+## First-time walkthrough (headless browser, mobile size, devnet)
+Script: walk.mjs. Result: docs/walkthrough-result.json. Fresh receiver profile: tabs Send/Bridge/Receive; Receive shows address, Copy, Copy payment link, Check for payments, 0 QR elements. A second fresh browser opened the payment link: Send tab, recipient filled, banner "nothing is sent until you press Send". A junk link filled nothing and showed an error. Send of 0.035 SOL in-pool (auto-added funds, wallet approval, proof) ended "Sent ... inside the pool"; receiver scan showed 0.0350 SOL. Found: the amount field is prefilled 0.035, so a payment link without an amount could be sent at that default; fixed by clearing the field when a link has no amount. Sends stalled while the public devnet RPC returned 429 to this IP; they finished once it recovered, so a slow or limited RPC makes sending hang.

@@ -1,0 +1,32 @@
+{
+ "n": 140,
+ "deposits": 32,
+ "exits": 45,
+ "inpool": 63,
+ "distinct_depositors": 3,
+ "span_h": 47.5,
+ "amount_match": 20,
+ "dest_total_matches_a_deposit": 11,
+ "dests": 11,
+ "timing_1h_candidates": {
+  "min": 1,
+  "median": 8,
+  "zero": 0
+ },
+ "guess_by_distinct_depositor_1h": {
+  "mean": 0.76,
+  "share_above_30pct": 1
+ },
+ "intersection": {
+  "dests_with_2plus_exits": 6,
+  "remaining_depositor_set_sizes": [
+   1,
+   1,
+   2,
+   2,
+   2,
+   2
+  ]
+ },
+ "exit_amount_values": 5
+}

@@ -1,0 +1,69 @@
+{
+ "measured_at": "2026-12-02 17:20 WIB, Solana devnet, build giling/devnet",
+ "sections": [
+  {
+   "title": "Attack re-run on real devnet history (140 pool txs over 47.5 h)",
+   "rows": [
+    [
+     "Pool transactions read",
+     "140: 32 deposits, 45 public exits, 63 in-pool sends (no amount or recipient on chain)"
+    ],
+    [
+     "Distinct depositor wallets",
+     "3 (all our own test wallets)"
+    ],
+    [
+     "Amount attack: exits whose amount equals some deposit minus fee",
+     "20 of 45 exits (17 are 0.007 SOL pieces that match 0.01 SOL test deposits, 3 are 0.017). Small test amounts are matchable."
+    ],
+    [
+     "Timing attack: deposits in the hour before an exit",
+     "min 1, median 8. Guess chance by distinct depositor: mean 76%, all exits above 30%"
+    ],
+    [
+     "Intersection attack: recipients with 2+ exits",
+     "6 recipients. Remaining candidate depositors after intersecting: 1, 1, 2, 2, 2, 2"
+    ],
+    [
+     "In-pool sends (new path)",
+     "63 sends: no amount, no recipient on chain. Not attackable by amount or timing from chain data alone."
+    ]
+   ],
+   "note": "These are attacks on our own test traffic, so they show the weak case: three wallets, no independent users. They do not show how the system behaves with real crowds."
+  },
+  {
+   "title": "Tests",
+   "rows": [
+    [
+     "Invariant checker unit tests",
+     "8 of 8 pass"
+    ],
+    [
+     "Invariant monitor on live devnet",
+     "0 violations over 136 program txs; pool balance equals deposits - exits - fees + rent reserve"
+    ],
+    [
+     "Known-bug backtests (simulation only)",
+     "11 of 11 behave as expected: public-input binding, nullifier double spend, stale root, recipient/fee tampering all rejected"
+    ],
+    [
+     "Relay outflow cap",
+     "3 SOL send refused; limit 1 SOL per hour (relay-side only, not on-chain)"
+    ],
+    [
+     "First-time flow (headless browser, mobile size)",
+     "Receive creates a Private address, payment link opens Send with recipient filled and a warning banner, in-pool send of 0.035 SOL confirmed, receiver saw 0.0350 SOL in pool"
+    ]
+   ]
+  }
+ ],
+ "limits": [
+  "Deposits are public: sender, amount and time.",
+  "With few independent users the guess chance is high. The live number above is the honest figure.",
+  "All traffic in the test set is ours, so there is no real anonymity set yet.",
+  "Exit amounts and per-recipient totals can be matched to deposits (measured above).",
+  "The relayer sees proof, recipient and timing. Its funding chain is public.",
+  "Trusted setup is single-party and the program has one upgrade key. Test only.",
+  "Unaudited. Devnet only. Not untraceable."
+ ]
+}
