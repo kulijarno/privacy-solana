@@ -2,7 +2,8 @@
 import * as L from './giling2-lib.mjs';import {sealMemo} from './giling2-memo.mjs';import {PublicKey as PK2} from '@solana/web3.js';
 import {Connection,Keypair,Transaction,ComputeBudgetProgram,SystemProgram,PublicKey} from '@solana/web3.js';
 import http from 'http';import {collect as benchCollect} from './giling-bench.mjs';import fs from 'fs';
-const CODE=process.env.DEMO_CODE||'REDACTED-DEMO-CODE',PORT=+(process.env.PORT||3778),SF='giling2-web-state.json',PAUSE='/tmp/giling-web.pause';
+if(!process.env.DEMO_CODE){console.error('Set DEMO_CODE (access code for the demo).');process.exit(1)}
+const CODE=process.env.DEMO_CODE,PORT=+(process.env.PORT||3778),SF='giling2-web-state.json',PAUSE='/tmp/giling-web.pause';
 const F=L.FEE,memo=Buffer.alloc(L.MEMO_LEN),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const rf=async(u,o)=>{for(let a=0;a<30;a++){const r=await fetch(u,o);if(r.status!==429)return r;await sleep(Math.min(800*(a+1),8000))}return fetch(u,o)};
 const conn=new Connection('https://api.devnet.solana.com',{commitment:'confirmed',fetch:rf,disableRetryOnRateLimit:true});
